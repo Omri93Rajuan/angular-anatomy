@@ -68,6 +68,7 @@ export class Scene {
   private front = false;
   private labelMode: "all" | "focus" | "off" = "focus";
   private wrappers = false;
+  private hovered: string | null = null;
   private panX = 0;
   private panY = 0;
   constructor(private host: HTMLElement) {
@@ -163,6 +164,14 @@ export class Scene {
   setWrappers(wrappers: boolean) {
     this.wrappers = wrappers;
   }
+  setHovered(id: string | null) {
+    this.hovered = id;
+    if (!this.stage) return;
+    for (const layer of this.stage.querySelectorAll<HTMLElement>(".layer"))
+      layer
+        .querySelector(".plane")
+        ?.classList.toggle("hovered", layer.dataset.owner === id);
+  }
   setAutoDepth(autoDepth: boolean) {
     this.autoDepth = autoDepth;
     this.updateDepthStep();
@@ -215,6 +224,7 @@ export class Scene {
     selected: string | null,
     changed: Set<string>,
     onPick: (id: string) => void,
+    onHover: (id: string | null) => void,
   ): number {
     this.host.replaceChildren();
     this.host.classList.add("scene-view");
@@ -340,7 +350,7 @@ export class Scene {
       const b = element(
         "button",
         undefined,
-        `plane${n.id === selected ? " selected" : ""}${changed.has(n.id) ? " changed" : ""}`,
+        `plane${n.id === selected ? " selected" : ""}${n.id === this.hovered ? " hovered" : ""}${changed.has(n.id) ? " changed" : ""}`,
       );
       b.type = "button";
       b.title = `${n.name} · ${Math.round(r.w)} × ${Math.round(r.h)}`;
@@ -357,10 +367,13 @@ export class Scene {
         if (!this.suppressClick || e.detail === 0) onPick(n.id);
         this.suppressClick = false;
       });
+      layer.addEventListener("pointerenter", () => onHover(n.id));
+      layer.addEventListener("pointerleave", () => onHover(null));
       layer.append(b);
       stage.append(layer);
     }
     this.transform();
+    stage.classList.toggle("scene-has-selection", !!selected);
     if (this.labelMode === "all") {
       const placed: DOMRect[] = [];
       const labels = [

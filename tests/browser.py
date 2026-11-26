@@ -315,6 +315,19 @@ with sync_playwright() as p:
         "selection details",
         panel.locator("#detail").inner_text().find("OrdersService") >= 0,
     )
+    panel.get_by_role("searchbox").fill("")
+    panel.wait_for_function("document.querySelectorAll('.tree-item').length===8")
+    check(
+        "selection marks ancestor context",
+        panel.locator(".tree-item.ancestor").count() > 0
+        and panel.locator(".plane.selected").count() == 1,
+    )
+    panel.locator(".tree-item").first.hover()
+    check(
+        "tree hover highlights the matching layer",
+        panel.locator(".tree-item.hovered").count() == 1
+        and panel.locator(".plane.hovered").count() == 1,
+    )
     panel.get_by_role("button", name="Signals", exact=True).click()
     panel.wait_for_selector("svg.graph")
     check("signal SVG rendered", panel.locator("svg.graph g[role=button]").count() == 4)
@@ -400,7 +413,8 @@ with sync_playwright() as p:
     check(
         "focus labels are the default",
         panel.locator("#labels").input_value() == "focus"
-        and panel.locator(".plane-label:visible").count() < panel.locator(".plane").count(),
+        and panel.locator(".plane-label:visible").count()
+        < panel.locator(".plane").count(),
     )
     panel.locator("#labels").select_option("off")
     check("labels can be hidden", not panel.locator(".plane-label").first.is_visible())

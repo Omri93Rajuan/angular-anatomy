@@ -51,6 +51,7 @@ export class Scene {
     front = false;
     labelMode = "focus";
     wrappers = false;
+    hovered = null;
     panX = 0;
     panY = 0;
     constructor(host) {
@@ -144,6 +145,15 @@ export class Scene {
     setWrappers(wrappers) {
         this.wrappers = wrappers;
     }
+    setHovered(id) {
+        this.hovered = id;
+        if (!this.stage)
+            return;
+        for (const layer of this.stage.querySelectorAll(".layer"))
+            layer
+                .querySelector(".plane")
+                ?.classList.toggle("hovered", layer.dataset.owner === id);
+    }
     setAutoDepth(autoDepth) {
         this.autoDepth = autoDepth;
         this.updateDepthStep();
@@ -175,7 +185,7 @@ export class Scene {
             el.style.transform = `translateZ(${this.front ? 0 : depth * this.depthStep}px)`;
         }
     }
-    render(s, nodes, selected, changed, onPick) {
+    render(s, nodes, selected, changed, onPick, onHover) {
         this.host.replaceChildren();
         this.host.classList.add("scene-view");
         const paintBounds = new Map();
@@ -275,7 +285,7 @@ export class Scene {
                     surface.append(item);
             }
             layer.append(surface);
-            const b = element("button", undefined, `plane${n.id === selected ? " selected" : ""}${changed.has(n.id) ? " changed" : ""}`);
+            const b = element("button", undefined, `plane${n.id === selected ? " selected" : ""}${n.id === this.hovered ? " hovered" : ""}${changed.has(n.id) ? " changed" : ""}`);
             b.type = "button";
             b.title = `${n.name} · ${Math.round(r.w)} × ${Math.round(r.h)}`;
             b.setAttribute("aria-label", n.name);
@@ -292,10 +302,13 @@ export class Scene {
                     onPick(n.id);
                 this.suppressClick = false;
             });
+            layer.addEventListener("pointerenter", () => onHover(n.id));
+            layer.addEventListener("pointerleave", () => onHover(null));
             layer.append(b);
             stage.append(layer);
         }
         this.transform();
+        stage.classList.toggle("scene-has-selection", !!selected);
         if (this.labelMode === "all") {
             const placed = [];
             const labels = [

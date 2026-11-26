@@ -7,6 +7,9 @@
   --muted: #a3aabf;
   --accent: #ff568c;
   --blue: #7db4ff;
+  --aa-select: #8ab4f8;
+  --aa-hover: #b8d4ff;
+  --aa-ancestor: #b6a3ff;
   font:
     13px system-ui,
     sans-serif;
@@ -668,9 +671,28 @@ footer {
 .tree-item.changed {
   box-shadow: inset 2px 0 #ffd666;
 }
+.tree-item.ancestor {
+  box-shadow: inset 2px 0 var(--aa-ancestor);
+}
+.tree-item.hovered {
+  background: #263a56;
+}
 .plane.changed {
   border-color: #ffd666;
   box-shadow: 0 0 0 1px #ffd66666;
+}
+.scene-has-selection .plane {
+  opacity: 0.3;
+  border-color: #78818d;
+}
+.scene-has-selection .plane.selected {
+  opacity: 1;
+  border: 2px solid var(--aa-select);
+  box-shadow: 0 0 0 1px #1a3f73;
+}
+.scene-has-selection .plane.hovered:not(.selected) {
+  opacity: 0.8;
+  border: 2px solid var(--aa-hover);
 }
 @media (prefers-reduced-motion: reduce) {
   .layer {

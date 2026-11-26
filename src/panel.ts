@@ -46,6 +46,7 @@ let snapshot: Snapshot | null = null,
   watchRevision = 0,
   watchTimer: number | undefined,
   changed = new Set<string>(),
+  hovered: string | null = null,
   angularAvailable = false,
   runtimeVersion = "0";
 let domOnlyDismissed = false;
@@ -54,6 +55,7 @@ try {
 } catch {}
 const collapsed = new Set<string>();
 let treeScrollTop = 0;
+let visibleTreeNodes: ComponentNode[] = [];
 const treeRowHeight = 28;
 function message(text: string) {
   status.textContent = text;
@@ -239,6 +241,22 @@ function changedNodes(previous: ComponentNode[], next: ComponentNode[]) {
       .map((n) => n.id),
   );
 }
+function ancestorIds(nodes: ComponentNode[], id: string | null) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const ancestors = new Set<string>();
+  let parent = id ? byId.get(id)?.parent : null;
+  while (parent && !ancestors.has(parent)) {
+    ancestors.add(parent);
+    parent = byId.get(parent)?.parent || null;
+  }
+  return ancestors;
+}
+function setHovered(id: string | null) {
+  if (hovered === id) return;
+  hovered = id;
+  scene.setHovered(id);
+  renderTree();
+}
 function addKV(key: string, value: string) {
   const row = element("div", undefined, "kv");
   row.append(element("span", key), element("span", value));
@@ -394,6 +412,8 @@ function renderTree() {
     for (const child of children.get(node.id) || []) visit(child);
   };
   for (const root of children.get(null) || []) visit(root);
+  visibleTreeNodes = visible;
+  const ancestors = ancestorIds(nodes, selected);
   $("count").textContent = q
     ? `${visible.length}/${nodes.length}`
     : String(nodes.length);
@@ -415,7 +435,7 @@ function renderTree() {
     const b = element(
       "button",
       undefined,
-      `tree-item${n.kind === "dom" ? " dom-node" : ""}${changed.has(n.id) ? " changed" : ""}`,
+      `tree-item${n.kind === "dom" ? " dom-node" : ""}${changed.has(n.id) ? " changed" : ""}${n.id === hovered ? " hovered" : ""}${ancestors.has(n.id) ? " ancestor" : ""}`,
     );
     b.style.paddingLeft = `${6 + Math.min(n.depth, 12) * 11}px`;
     b.setAttribute("aria-current", String(n.id === selected));
@@ -456,6 +476,12 @@ function renderTree() {
     } else b.append(element("i", "◇"));
     b.append(element("span", displayName(n)));
     b.addEventListener("click", () => select(n.id));
+    b.addEventListener("pointerenter", () => setHovered(n.id));
+    b.addEventListener("pointerleave", () => setHovered(null));
+    if (ancestors.has(n.id)) {
+      b.dataset.ancestor = "true";
+      b.title += " · Ancestor of selected element";
+    }
     item.append(b);
     frag.append(item);
   }
@@ -477,7 +503,14 @@ function renderView() {
       const ids = branch(nodes, selected);
       nodes = nodes.filter((n) => ids.has(n.id));
     }
-    const count = scene.render(s, nodes, selected, changed, select);
+    const count = scene.render(
+      s,
+      nodes,
+      selected,
+      changed,
+      (id) => select(id, true),
+      setHovered,
+    );
     legend.textContent = `${count} visible layers · ${s.visual?.items.length || 0} visual fragments · ${changed.size ? `${changed.size} changed · ` : ""}${s.visual ? "reconstructed UI" : "wireframe"} · drag to rotate · Shift+drag to pan · scroll to zoom${s.visual?.notes.length ? " · " + s.visual.notes.join(" ") : ""}`;
     return;
   }
@@ -542,7 +575,7 @@ async function loadDetail() {
     }
   }
 }
-function select(id: string) {
+function select(id: string, scrollTree = false) {
   if (selected === id && detail) return;
   selected = id;
   detail = null;
@@ -551,6 +584,14 @@ function select(id: string) {
   renderTree();
   renderDetail();
   renderView();
+  if (scrollTree) {
+    const index = visibleTreeNodes.findIndex((node) => node.id === id);
+    if (index >= 0)
+      tree.scrollTop = Math.max(
+        0,
+        index * treeRowHeight - tree.clientHeight / 2,
+      );
+  }
   void loadDetail();
 }
 async function refresh(visualBudget: "standard" | "expanded" = "standard") {
