@@ -369,6 +369,23 @@ with sync_playwright() as p:
         "manual separation becomes available",
         not panel.locator("#spread").is_disabled(),
     )
+    before_spread = panel.locator(".layer").evaluate_all(
+        "(els)=>els.map(e=>e.style.transform)"
+    )
+    panel.locator("#spread").evaluate(
+        "(input)=>{input.value='95';input.dispatchEvent(new Event('input',{bubbles:true}))}"
+    )
+    after_spread = panel.locator(".layer").evaluate_all(
+        "(els)=>els.map(e=>e.style.transform)"
+    )
+    check(
+        "manual separation updates depth with a transition",
+        before_spread != after_spread
+        and "transform"
+        in panel.locator(".layer").first.evaluate(
+            "(el)=>getComputedStyle(el).transitionProperty"
+        ),
+    )
     panel.locator("#auto-depth").check()
     panel.locator("#front").click()
     check(

@@ -41,6 +41,9 @@ export class Scene {
     separation = 60;
     depthStep = 60;
     frameStep = 3;
+    sceneWidth = 1;
+    sceneHeight = 1;
+    maxDepth = 0;
     autoDepth = true;
     fit = 1;
     drag = null;
@@ -144,12 +147,23 @@ export class Scene {
     }
     setAutoDepth(autoDepth) {
         this.autoDepth = autoDepth;
+        this.updateDepthStep();
         this.transform();
     }
     settings(zoom, spread) {
         this.zoom = zoom / 100;
         this.separation = spread;
+        this.updateDepthStep();
         this.transform();
+    }
+    updateDepthStep() {
+        this.depthStep = this.autoDepth
+            ? Math.max(18, Math.min(100, Math.round((Math.min(this.sceneWidth, this.sceneHeight) * 0.75) /
+                Math.max(3, this.maxDepth + 2))))
+            : this.separation;
+        this.frameStep = this.autoDepth
+            ? Math.max(1, Math.min(5, Math.round(this.depthStep / 18)))
+            : 3;
     }
     transform() {
         if (!this.stage)
@@ -212,13 +226,10 @@ export class Scene {
             : Math.max(1, sceneNodes[0].rect.w), h = visible.length
             ? Math.max(1, s.viewport.h)
             : Math.max(1, sceneNodes[0].rect.h);
-        const maxDepth = Math.max(0, ...sceneNodes.map((n) => Math.min(n.depth, 30)));
-        this.depthStep = this.autoDepth
-            ? Math.max(18, Math.min(100, Math.round((Math.min(w, h) * 0.75) / Math.max(3, maxDepth + 2))))
-            : this.separation;
-        this.frameStep = this.autoDepth
-            ? Math.max(1, Math.min(5, Math.round(this.depthStep / 18)))
-            : 3;
+        this.maxDepth = Math.max(0, ...sceneNodes.map((n) => Math.min(n.depth, 30)));
+        this.sceneWidth = w;
+        this.sceneHeight = h;
+        this.updateDepthStep();
         const unit = Math.min(1, 900 / w, 650 / h);
         const stage = element("div", undefined, "stage");
         stage.style.width = `${w * unit}px`;
