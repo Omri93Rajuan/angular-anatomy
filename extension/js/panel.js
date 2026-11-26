@@ -191,10 +191,10 @@ function setHovered(id) {
     scene.setHovered(id);
     renderTree();
 }
-function addKV(key, value) {
+function addKV(key, value, parent = detailEl) {
     const row = element("div", undefined, "kv");
     row.append(element("span", key), element("span", value));
-    detailEl.append(row);
+    parent.append(row);
 }
 function textNote(text) {
     detailEl.append(element("p", text, "muted"));
@@ -202,20 +202,52 @@ function textNote(text) {
 function title(text) {
     detailEl.append(element("h3", text));
 }
+function detailSection(name, open = false) {
+    const section = element("details");
+    section.open = open;
+    section.append(element("summary", name));
+    detailEl.append(section);
+    return section;
+}
 function renderDetail() {
     detailEl.replaceChildren();
     const n = snapshot?.nodes.find((n) => n.id === selected);
     $("reveal").disabled = !n;
     $("highlight").disabled = !n;
     if (!n) {
+        values.closest("label").hidden = true;
         textNote("Choose a component to inspect its runtime metadata.");
         return;
     }
     if (n.kind === "dom") {
         title(`<${n.tag}>`);
-        addKV("Type", "HTML element (no Angular component detected)");
-        addKV("Host size", `${Math.round(n.rect.w)} × ${Math.round(n.rect.h)}`);
-        textNote("Inputs, outputs and injector aren't available in DOM-only mode. Run a development build to see them.");
+        values.closest("label").hidden = true;
+        const overview = detailSection("Overview", true);
+        addKV("Type", "HTML element (no Angular component detected)", overview);
+        addKV("Host size", `${Math.round(n.rect.w)} × ${Math.round(n.rect.h)}`, overview);
+        if (n.dom?.likelyComponent) {
+            const badge = element("span", "Likely component", "chip");
+            badge.title =
+                "Inferred from tag name and _nghost attribute — not verified Angular data";
+            overview.append(badge);
+        }
+        const dom = detailSection("DOM", true);
+        addKV("Tag", `<${n.tag}>`, dom);
+        if (n.dom?.id)
+            addKV("id", n.dom.id, dom);
+        if (n.dom?.classes.length)
+            addKV("Classes", n.dom.classes.join(" "), dom);
+        for (const attribute of n.dom?.attributes || [])
+            addKV(attribute.name, attribute.value || "(empty)", dom);
+        const box = detailSection("Computed box");
+        if (n.dom?.box) {
+            addKV("Margin", n.dom.box.margin, box);
+            addKV("Border", n.dom.box.border, box);
+            addKV("Padding", n.dom.box.padding, box);
+            addKV("Content", n.dom.box.content, box);
+        }
+        const angular = detailSection("Angular");
+        angular.append(element("p", "Inputs, outputs and injector aren't available in DOM-only mode. Run a development build to see them.", "muted"));
         return;
     }
     title(n.name);
@@ -230,6 +262,7 @@ function renderDetail() {
             detailEl.append(element("span", d, "chip"));
     }
     if (!detail) {
+        values.closest("label").hidden = true;
         textNote("Loading runtime detail…");
         return;
     }
@@ -299,6 +332,7 @@ function renderDetail() {
             detailEl.append(b);
         }
     }
+    values.closest("label").hidden = !detail.signals.nodes.length;
     for (const w of detail.warnings)
         textNote(w);
 }

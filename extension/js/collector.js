@@ -80,6 +80,44 @@ export function collect(request) {
         : fn("probe")
             ? ng.probe(el)?.componentInstance
             : null, null);
+    const domInfo = (el) => {
+        const style = getComputedStyle(el);
+        const attrs = Array.from(el.attributes)
+            .filter((attribute) => attribute.name.toLowerCase() !== "value")
+            .slice(0, 80)
+            .map((attribute) => ({
+            name: attribute.name,
+            value: attribute.name.toLowerCase() === "type" &&
+                attribute.value.toLowerCase() === "password"
+                ? "password"
+                : attribute.value.slice(0, 160),
+        }));
+        const edge = (prefix) => ["top", "right", "bottom", "left"]
+            .map((side) => style.getPropertyValue(`${prefix}-${side}-width`).trim())
+            .join(" ");
+        return {
+            id: el.id || null,
+            classes: Array.from(el.classList).slice(0, 30),
+            attributes: attrs,
+            likelyComponent: el.localName.includes("-") &&
+                attrs.some((attribute) => attribute.name.startsWith("_nghost-")),
+            box: {
+                margin: ["margin-top", "margin-right", "margin-bottom", "margin-left"]
+                    .map((property) => style.getPropertyValue(property).trim())
+                    .join(" "),
+                border: edge("border"),
+                padding: [
+                    "padding-top",
+                    "padding-right",
+                    "padding-bottom",
+                    "padding-left",
+                ]
+                    .map((property) => style.getPropertyValue(property).trim())
+                    .join(" "),
+                content: `${Math.max(0, el.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) || 0}px × ${Math.max(0, el.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) || 0}px`,
+            },
+        };
+    };
     const instances = new Map();
     const records = [];
     // Optimized Angular builds commonly omit the public debug helpers altogether.
@@ -142,6 +180,7 @@ export function collect(request) {
                     directives: [],
                     strategy: "Unavailable",
                     standalone: null,
+                    dom: domInfo(el),
                 };
                 records.push({ el, instance: null, node });
                 parent = id;
@@ -176,6 +215,7 @@ export function collect(request) {
                         "boolean"
                         ? own(own(inst.constructor, "ɵcmp"), "standalone")
                         : null,
+                dom: domInfo(el),
             };
             if (fn("getDirectives"))
                 node.directives = attempt(() => {
@@ -243,6 +283,7 @@ export function collect(request) {
                     directives: [],
                     strategy: "Unavailable",
                     standalone: null,
+                    dom: domInfo(el),
                 };
                 records.push({ el, instance: null, node });
                 parent = id;

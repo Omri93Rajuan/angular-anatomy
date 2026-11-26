@@ -18,6 +18,13 @@ export interface ComponentNode {
   directives: string[];
   strategy: string;
   standalone: boolean | null;
+  dom: {
+    id: string | null;
+    classes: string[];
+    attributes: { name: string; value: string }[];
+    likelyComponent: boolean;
+    box: { margin: string; border: string; padding: string; content: string };
+  };
 }
 export interface Capabilities {
   components: boolean;
