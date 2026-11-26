@@ -48,6 +48,12 @@ function setAngularAvailability(available) {
     if (available)
         spread.disabled = autoDepth.checked;
 }
+function updateSliderLabels() {
+    $("spread-value").textContent = spread.value;
+    $("zoom-value").textContent = `${zoom.value}%`;
+    spread.setAttribute("aria-valuetext", `${spread.value} pixels between depth levels`);
+    zoom.setAttribute("aria-valuetext", `${zoom.value}% zoom`);
+}
 function angularMajor() {
     return Number(runtimeVersion.split(".")[0]) || 0;
 }
@@ -523,6 +529,9 @@ async function refresh(visualBudget = "standard") {
         ].join(" | "));
         $("capture-more").disabled =
             !next.visual?.truncated || visualBudget === "expanded";
+        $("capture-more").title = next.visual?.truncated
+            ? "Capture more visible page appearance with a larger local budget"
+            : "Nothing more to capture";
         renderTree();
         renderDetail();
         renderView();
@@ -591,9 +600,20 @@ for (const b of document.querySelectorAll("[data-mode]"))
         renderDetail();
         renderView();
     });
-const settings = () => scene.settings(Number(zoom.value), Number(spread.value));
+const settings = () => {
+    updateSliderLabels();
+    scene.settings(Number(zoom.value), Number(spread.value));
+};
 spread.addEventListener("input", settings);
 zoom.addEventListener("input", settings);
+for (const [input, defaultValue] of [
+    [spread, "60"],
+    [zoom, "90"],
+])
+    input.addEventListener("dblclick", () => {
+        input.value = defaultValue;
+        settings();
+    });
 $("reset").addEventListener("click", () => {
     zoom.value = "90";
     spread.value = "60";
@@ -804,4 +824,5 @@ addEventListener("unload", () => {
     if (picking)
         void inspect({ kind: "pick-cancel" });
 }, { once: true });
+updateSliderLabels();
 void refresh();

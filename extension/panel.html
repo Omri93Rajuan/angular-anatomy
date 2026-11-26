@@ -74,42 +74,71 @@
           ><button data-mode="signals" aria-pressed="false">Signals</button>
         </nav>
         <div id="controls">
-          <label
-            >Separation
-            <input
-              id="spread"
-              type="range"
-              min="0"
-              max="120"
-              value="60"
-              disabled /></label
-          ><label
-            ><input id="auto-depth" type="checkbox" checked /> Auto depth</label
-          ><label
-            >Zoom
-            <input
-              id="zoom"
-              type="range"
-              min="20"
-              max="300"
-              value="90" /></label
-          ><button id="front" aria-pressed="false">Front</button
-          ><button id="reset">Reset</button
-          ><label title="Choose which 3D layer labels are visible"
-            >Labels
-            <select id="labels" aria-label="3D layer labels">
-              <option value="all">All</option>
-              <option value="focus" selected>Focus</option>
-              <option value="off">Off</option>
-            </select></label
-          ><label><input id="wrappers" type="checkbox" /> DOM boxes</label
-          ><label
-            title="Captures visible page text and images locally; may contain sensitive data"
-            ><input id="capture" type="checkbox" checked /> Page
-            appearance</label
-          ><button id="capture-more" title="Use a larger local capture budget">
-            Capture more</button
-          ><label><input id="focus" type="checkbox" /> Selected branch</label>
+          <fieldset class="control-group">
+            <legend>View</legend>
+            <label for="spread" title="Distance between 3D layers"
+              >Separation
+              <input
+                id="spread"
+                type="range"
+                min="0"
+                max="120"
+                value="60"
+                disabled
+              />
+              <output id="spread-value" for="spread">60</output></label
+            >
+            <label
+              for="auto-depth"
+              title="Calculate layer separation automatically"
+              ><input id="auto-depth" type="checkbox" checked /> Auto
+              depth</label
+            >
+            <label for="zoom" title="Camera zoom"
+              >Zoom
+              <input id="zoom" type="range" min="20" max="300" value="90" />
+              <output id="zoom-value" for="zoom">90%</output></label
+            >
+            <button
+              id="front"
+              aria-pressed="false"
+              title="Flatten layers into a front view"
+            >
+              ▣ Front view
+            </button>
+            <button id="reset" title="Reset the 3D camera">Reset view</button>
+          </fieldset>
+          <fieldset class="control-group">
+            <legend>Layers</legend>
+            <label for="labels" title="Choose which 3D layer labels are visible"
+              >Labels
+              <select id="labels" aria-label="3D layer labels">
+                <option value="all">All</option>
+                <option value="focus" selected>Focus</option>
+                <option value="off">Off</option>
+              </select></label
+            >
+            <label for="wrappers" title="Show geometry-only DOM wrapper boxes"
+              ><input id="wrappers" type="checkbox" /> DOM boxes</label
+            >
+            <label
+              for="capture"
+              title="Captures visible page text and images locally; may contain sensitive data"
+              ><input id="capture" type="checkbox" checked /> Page
+              appearance</label
+            >
+            <label
+              for="focus"
+              title="Show the selected node and its descendants only"
+              ><input id="focus" type="checkbox" /> Selected branch</label
+            >
+          </fieldset>
+          <fieldset class="control-group">
+            <legend>Capture</legend>
+            <button id="capture-more" title="Nothing more to capture" disabled>
+              Capture more
+            </button>
+          </fieldset>
         </div>
         <div id="view" tabindex="0" aria-label="Inspection visualization">
           <div class="empty">Loading…</div>
