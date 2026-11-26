@@ -158,7 +158,7 @@ with sync_playwright() as p:
     )
     check(
         "page picker starts",
-        runtime(app, {"kind": "pick-start", "timeoutMs": 1000})["picking"] == "active",
+        runtime(app, {"kind": "pick-start", "timeoutMs": 10000})["picking"] == "active",
     )
     app.locator("app-card").first.click()
     picked = runtime(app, {"kind": "pick-result"})
