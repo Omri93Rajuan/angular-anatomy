@@ -66,7 +66,7 @@ export class Scene {
   } | null = null;
   private suppressClick = false;
   private front = false;
-  private labels = true;
+  private labelMode: "all" | "focus" | "off" = "focus";
   private wrappers = false;
   private panX = 0;
   private panY = 0;
@@ -157,9 +157,8 @@ export class Scene {
     this.front = front;
     this.transform();
   }
-  setLabels(labels: boolean) {
-    this.labels = labels;
-    this.host.classList.toggle("hide-labels", !labels);
+  setLabels(mode: "all" | "focus" | "off") {
+    this.labelMode = mode;
   }
   setWrappers(wrappers: boolean) {
     this.wrappers = wrappers;
@@ -305,7 +304,14 @@ export class Scene {
       byOwner.set(p.owner, list);
     }
     stage.classList.toggle("painted", !!s.visual);
-    this.host.classList.toggle("hide-labels", !this.labels);
+    stage.classList.add(`labels-${this.labelMode}`);
+    const byId = new Map(sceneNodes.map((node) => [node.id, node]));
+    const ancestors = new Set<string>();
+    let ancestor = selected ? byId.get(selected)?.parent : null;
+    while (ancestor && !ancestors.has(ancestor)) {
+      ancestors.add(ancestor);
+      ancestor = byId.get(ancestor)?.parent || null;
+    }
     if (s.visual) {
       const backdrop = element("div", undefined, "scene-backdrop");
       if (safePaintValue(s.visual.background))
@@ -344,6 +350,8 @@ export class Scene {
       b.style.width = `${Math.max(1, (right - left) * unit)}px`;
       b.style.height = `${Math.max(1, (bottom - top) * unit)}px`;
       b.style.setProperty("--plane", palette[n.depth % palette.length]!);
+      if (n.id === selected || ancestors.has(n.id))
+        b.classList.add("label-focus");
       b.append(element("span", n.name, "plane-label"));
       b.addEventListener("click", (e) => {
         if (!this.suppressClick || e.detail === 0) onPick(n.id);
@@ -353,6 +361,32 @@ export class Scene {
       stage.append(layer);
     }
     this.transform();
+    if (this.labelMode === "all") {
+      const placed: DOMRect[] = [];
+      const labels = [
+        ...stage.querySelectorAll<HTMLElement>(".plane-label"),
+      ].sort((a, b) => {
+        const score = (label: HTMLElement) => {
+          const plane = label.parentElement!;
+          if (plane.classList.contains("selected")) return 0;
+          if (plane.classList.contains("label-focus")) return 1;
+          return Number(plane.parentElement?.dataset.depth || 0) + 2;
+        };
+        return score(a) - score(b);
+      });
+      for (const label of labels) {
+        const rect = label.getBoundingClientRect();
+        const overlaps = placed.some(
+          (other) =>
+            rect.left < other.right &&
+            rect.right > other.left &&
+            rect.top < other.bottom &&
+            rect.bottom > other.top,
+        );
+        label.classList.toggle("label-hidden", overlaps);
+        if (!overlaps) placed.push(rect);
+      }
+    }
     return stage.querySelectorAll(".plane").length;
   }
 }

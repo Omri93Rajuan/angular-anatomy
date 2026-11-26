@@ -2,7 +2,7 @@ import { inspect, subscribeNavigation } from "./bridge.js";
 import { Scene, element, branch, renderGraph, injectorGraph, } from "./visual.js";
 const $ = (id) => document.getElementById(id);
 const view = $("view"), scene = new Scene(view), tree = $("tree"), detailEl = $("detail"), legend = $("legend"), status = $("status"), runtimeBadge = $("runtime-badge");
-const search = $("search"), live = $("live"), values = $("values"), focus = $("focus"), wrappers = $("wrappers"), autoDepth = $("auto-depth"), spread = $("spread"), zoom = $("zoom");
+const search = $("search"), live = $("live"), values = $("values"), focus = $("focus"), wrappers = $("wrappers"), autoDepth = $("auto-depth"), spread = $("spread"), zoom = $("zoom"), labels = $("labels");
 const treeTitle = $("tree-title"), domOnlyBanner = $("dom-only-banner"), domOnlyHelp = $("dom-only-help"), domOnlyHelpText = $("dom-only-help-text"), domOnlyDismiss = $("dom-only-dismiss");
 let snapshot = null, detail = null, selected = null, viewMode = "components", mode = "angular", generation = 0, refreshing = false, detailRequest = 0, signalSelection = null, stale = false, picking = false, pickTimer, watchRevision = 0, watchTimer, changed = new Set(), angularAvailable = false, runtimeVersion = "0";
 let domOnlyDismissed = false;
@@ -523,7 +523,10 @@ $("front").addEventListener("click", () => {
     $("front").setAttribute("aria-pressed", String(front));
     scene.setFront(front);
 });
-$("labels").addEventListener("change", () => scene.setLabels($("labels").checked));
+labels.addEventListener("change", () => {
+    scene.setLabels(labels.value);
+    renderView();
+});
 wrappers.addEventListener("change", () => {
     scene.setWrappers(wrappers.checked);
     renderView();

@@ -86,7 +86,8 @@ nav,
   flex-wrap: wrap;
 }
 button,
-input {
+input,
+select {
   font: inherit;
 }
 button {
@@ -118,6 +119,13 @@ button[aria-pressed="true"] {
 input[type="checkbox"],
 input[type="range"] {
   accent-color: var(--accent);
+}
+select {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text);
+  background: #242836;
+  padding: 3px 5px;
 }
 label {
   color: var(--muted);
@@ -591,16 +599,23 @@ nav,
   border: 1px solid #4b515a;
   padding: 0 4px;
   text-shadow: none;
+  pointer-events: none;
 }
 .plane.selected .plane-label {
   background: #34527a;
   border-color: #8ab4f8;
   color: white;
 }
-.hide-labels .plane-label {
+.labels-off .plane-label,
+.labels-focus .plane-label,
+.plane-label.label-hidden {
   display: none;
 }
-.hide-labels .plane:not(.selected):not(:hover) {
+.labels-focus .plane.label-focus .plane-label,
+.labels-focus .layer:hover .plane-label {
+  display: block;
+}
+.labels-off .plane:not(.selected):not(:hover) {
   border-color: transparent;
 }
 .painted .plane:focus-visible {

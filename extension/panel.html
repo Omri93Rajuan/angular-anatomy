@@ -95,7 +95,13 @@
               value="90" /></label
           ><button id="front" aria-pressed="false">Front</button
           ><button id="reset">Reset</button
-          ><label><input id="labels" type="checkbox" checked /> Labels</label
+          ><label title="Choose which 3D layer labels are visible"
+            >Labels
+            <select id="labels" aria-label="3D layer labels">
+              <option value="all">All</option>
+              <option value="focus" selected>Focus</option>
+              <option value="off">Off</option>
+            </select></label
           ><label><input id="wrappers" type="checkbox" /> DOM boxes</label
           ><label
             title="Captures visible page text and images locally; may contain sensitive data"

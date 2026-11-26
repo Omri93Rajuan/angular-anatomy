@@ -23,7 +23,8 @@ const search = $<HTMLInputElement>("search"),
   wrappers = $<HTMLInputElement>("wrappers"),
   autoDepth = $<HTMLInputElement>("auto-depth"),
   spread = $<HTMLInputElement>("spread"),
-  zoom = $<HTMLInputElement>("zoom");
+  zoom = $<HTMLInputElement>("zoom"),
+  labels = $<HTMLSelectElement>("labels");
 const treeTitle = $("tree-title"),
   domOnlyBanner = $("dom-only-banner"),
   domOnlyHelp = $<HTMLButtonElement>("dom-only-help"),
@@ -621,9 +622,10 @@ $("front").addEventListener("click", () => {
   $("front").setAttribute("aria-pressed", String(front));
   scene.setFront(front);
 });
-$("labels").addEventListener("change", () =>
-  scene.setLabels($<HTMLInputElement>("labels").checked),
-);
+labels.addEventListener("change", () => {
+  scene.setLabels(labels.value as "all" | "focus" | "off");
+  renderView();
+});
 wrappers.addEventListener("change", () => {
   scene.setWrappers(wrappers.checked);
   renderView();

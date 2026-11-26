@@ -397,10 +397,15 @@ with sync_playwright() as p:
             )
         ),
     )
-    panel.locator("#labels").uncheck()
+    check(
+        "focus labels are the default",
+        panel.locator("#labels").input_value() == "focus"
+        and panel.locator(".plane-label:visible").count() < panel.locator(".plane").count(),
+    )
+    panel.locator("#labels").select_option("off")
     check("labels can be hidden", not panel.locator(".plane-label").first.is_visible())
     panel.screenshot(path=str(ROOT / "docs" / "front.png"))
-    panel.locator("#labels").check()
+    panel.locator("#labels").select_option("all")
     panel.locator("#front").click()
     panel.locator("#wrappers").check()
     check(
