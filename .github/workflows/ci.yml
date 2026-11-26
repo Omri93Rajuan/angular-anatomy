@@ -4,7 +4,9 @@ permissions:
   contents: read
 jobs:
   contract:
-    runs-on: ubuntu-latest
+    # Playwright 1.51's Chromium dependency installer supports Ubuntu 22.04.
+    # Pin the image instead of inheriting an unsupported ubuntu-latest rollout.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,7 +28,7 @@ jobs:
           name: extension-package
           path: dist/angular-anatomy-extension-*.zip
   angular-runtime:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
