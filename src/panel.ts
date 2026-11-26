@@ -30,6 +30,20 @@ const treeTitle = $("tree-title"),
   domOnlyHelp = $<HTMLButtonElement>("dom-only-help"),
   domOnlyHelpText = $("dom-only-help-text"),
   domOnlyDismiss = $<HTMLButtonElement>("dom-only-dismiss");
+const exportNote = $("export-note") as HTMLDialogElement,
+  exportNoteDismiss = $<HTMLInputElement>("export-note-dismiss");
+try {
+  document.body.dataset.theme =
+    (
+      globalThis as {
+        chrome?: { devtools?: { panels?: { themeName?: string } } };
+      }
+    ).chrome?.devtools?.panels?.themeName === "light"
+      ? "light"
+      : "dark";
+} catch {
+  document.body.dataset.theme = "dark";
+}
 type InspectionMode = "angular" | "dom-only";
 let snapshot: Snapshot | null = null,
   detail: Detail | null = null,
@@ -486,7 +500,10 @@ function renderTree() {
       undefined,
       `tree-item${n.kind === "dom" ? " dom-node" : ""}${changed.has(n.id) ? " changed" : ""}${n.id === hovered ? " hovered" : ""}${ancestors.has(n.id) ? " ancestor" : ""}`,
     );
+    b.setAttribute("role", "treeitem");
+    b.setAttribute("aria-selected", String(n.id === selected));
     b.style.paddingLeft = `${6 + Math.min(n.depth, 12) * 11}px`;
+    b.dataset.id = n.id;
     b.setAttribute("aria-current", String(n.id === selected));
     b.title =
       n.kind === "dom"
@@ -522,6 +539,7 @@ function renderTree() {
         }
       });
       b.append(toggle);
+      b.setAttribute("aria-expanded", String(!collapsed.has(n.id)));
     } else b.append(element("i", "◇"));
     b.append(element("span", displayName(n)));
     b.addEventListener("click", () => select(n.id));
@@ -735,6 +753,34 @@ tree.addEventListener("scroll", () => {
   treeScrollTop = tree.scrollTop;
   renderTree();
 });
+tree.addEventListener("keydown", (event) => {
+  const rows = [...tree.querySelectorAll<HTMLButtonElement>("[role=treeitem]")];
+  const current = document.activeElement as HTMLButtonElement | null;
+  if (!current) return;
+  const index = rows.indexOf(current!);
+  if (index < 0) return;
+  const move = (next: number) => {
+    event.preventDefault();
+    rows[Math.max(0, Math.min(rows.length - 1, next))]?.focus();
+  };
+  if (event.key === "ArrowDown") move(index + 1);
+  else if (event.key === "ArrowUp") move(index - 1);
+  else if (event.key === "Home") move(0);
+  else if (event.key === "End") move(rows.length - 1);
+  else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    const id = current.dataset.id;
+    const toggle = current.querySelector<HTMLElement>(".tree-toggle");
+    if (!id || !toggle) return;
+    const isCollapsed = collapsed.has(id);
+    if (
+      (event.key === "ArrowRight" && isCollapsed) ||
+      (event.key === "ArrowLeft" && !isCollapsed)
+    ) {
+      event.preventDefault();
+      toggle.click();
+    }
+  }
+});
 $("refresh").addEventListener("click", () => void refresh());
 search.addEventListener("input", renderTree);
 focus.addEventListener("change", renderView);
@@ -868,7 +914,7 @@ $("pick").addEventListener("click", async () => {
     message("Could not start page pick.");
   }
 });
-$("export").addEventListener("click", () => {
+function exportSnapshot() {
   if (!snapshot) return;
   const clean = detail
     ? {
@@ -898,6 +944,20 @@ $("export").addEventListener("click", () => {
   a.download = "angular-anatomy.json";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$("export").addEventListener("click", () => {
+  try {
+    if (sessionStorage.getItem("aa-export-notice") === "1")
+      return exportSnapshot();
+  } catch {}
+  exportNote.showModal();
+});
+$("export-confirm").addEventListener("click", () => {
+  if (exportNoteDismiss.checked)
+    try {
+      sessionStorage.setItem("aa-export-notice", "1");
+    } catch {}
+  exportSnapshot();
 });
 async function stopWatching() {
   if (watchTimer !== undefined) clearTimeout(watchTimer);

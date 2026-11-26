@@ -65,7 +65,7 @@
           placeholder="Filter components…"
           aria-label="Filter components"
         />
-        <div id="tree" role="list"></div>
+        <div id="tree" role="tree" aria-label="Angular component tree"></div>
       </aside>
       <section class="workspace">
         <nav aria-label="Inspection mode">
@@ -161,6 +161,20 @@
       </aside>
     </main>
     <footer>Read-only runtime inspection · no telemetry</footer>
+    <dialog id="export-note">
+      <form method="dialog">
+        <h2>Export privacy</h2>
+        <p>Export may include page text. Input values are redacted.</p>
+        <label
+          ><input id="export-note-dismiss" type="checkbox" /> Don't show
+          again</label
+        >
+        <div class="dialog-actions">
+          <button value="cancel">Cancel</button
+          ><button id="export-confirm" value="export">Export JSON</button>
+        </div>
+      </form>
+    </dialog>
     <script type="module" src="js/panel.js"></script>
   </body>
 </html>

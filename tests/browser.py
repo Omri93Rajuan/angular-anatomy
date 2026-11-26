@@ -348,6 +348,7 @@ with sync_playwright() as p:
         "()=>{URL.createObjectURL=b=>{b.text().then(t=>window.exported=t);return 'blob:mock'};HTMLAnchorElement.prototype.click=function(){};}"
     )
     panel.get_by_role("button", name="Export JSON").click()
+    panel.locator("#export-confirm").click()
     panel.wait_for_function("window.exported")
     data = json.loads(panel.evaluate("window.exported"))
     check(
