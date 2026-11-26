@@ -24,10 +24,17 @@ const search = $<HTMLInputElement>("search"),
   autoDepth = $<HTMLInputElement>("auto-depth"),
   spread = $<HTMLInputElement>("spread"),
   zoom = $<HTMLInputElement>("zoom");
+const treeTitle = $("tree-title"),
+  domOnlyBanner = $("dom-only-banner"),
+  domOnlyHelp = $<HTMLButtonElement>("dom-only-help"),
+  domOnlyHelpText = $("dom-only-help-text"),
+  domOnlyDismiss = $<HTMLButtonElement>("dom-only-dismiss");
+type InspectionMode = "angular" | "dom-only";
 let snapshot: Snapshot | null = null,
   detail: Detail | null = null,
   selected: string | null = null,
-  mode = "components",
+  viewMode = "components",
+  mode: InspectionMode = "angular",
   generation = 0,
   refreshing = false,
   detailRequest = 0,
@@ -38,7 +45,12 @@ let snapshot: Snapshot | null = null,
   watchRevision = 0,
   watchTimer: number | undefined,
   changed = new Set<string>(),
-  angularAvailable = false;
+  angularAvailable = false,
+  runtimeVersion = "0";
+let domOnlyDismissed = false;
+try {
+  domOnlyDismissed = sessionStorage.getItem("aa-dom-only-dismissed") === "1";
+} catch {}
 const collapsed = new Set<string>();
 let treeScrollTop = 0;
 const treeRowHeight = 28;
@@ -77,8 +89,60 @@ function setAngularAvailability(available: boolean) {
     button.disabled = !available;
   if (available) spread.disabled = autoDepth.checked;
 }
+function angularMajor() {
+  return Number(runtimeVersion.split(".")[0]) || 0;
+}
+function setTabAvailability() {
+  const injectors = document.querySelector<HTMLButtonElement>(
+    '[data-mode="injectors"]',
+  )!;
+  const signals = document.querySelector<HTMLButtonElement>(
+    '[data-mode="signals"]',
+  )!;
+  injectors.disabled = !angularAvailable || mode === "dom-only";
+  injectors.title =
+    mode === "dom-only"
+      ? "Injectors aren't available in DOM-only mode."
+      : "Inspect injector resolution and providers.";
+  signals.disabled =
+    !angularAvailable || mode === "dom-only" || angularMajor() < 16;
+  signals.title =
+    mode === "dom-only"
+      ? "Signals aren't available in DOM-only mode."
+      : angularMajor() < 16
+        ? "Signals require Angular 16+."
+        : "Inspect available Angular signals.";
+  if (
+    (injectors.disabled && viewMode === "injectors") ||
+    (signals.disabled && viewMode === "signals")
+  ) {
+    viewMode = "components";
+    for (const button of document.querySelectorAll<HTMLButtonElement>(
+      "[data-mode]",
+    ))
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.mode === viewMode),
+      );
+  }
+}
+function renderDomOnlyNotice() {
+  const visible = mode === "dom-only" && !domOnlyDismissed;
+  domOnlyBanner.hidden = !visible;
+  if (!visible) {
+    domOnlyHelpText.hidden = true;
+    domOnlyHelp.setAttribute("aria-expanded", "false");
+  }
+}
+function displayName(node: ComponentNode) {
+  return mode === "dom-only" && node.kind === "dom"
+    ? `<${node.tag}>`
+    : node.name;
+}
 function renderRuntimeState(next: Snapshot) {
   const hasDomFallback = next.nodes.some((node) => node.kind === "dom");
+  runtimeVersion = next.version;
+  mode = hasDomFallback ? "dom-only" : "angular";
   const debug = next.capabilities.legacy
     ? "Legacy debug API"
     : next.capabilities.components
@@ -90,20 +154,29 @@ function renderRuntimeState(next: Snapshot) {
     runtimeBadge.title =
       "No Angular runtime marker or debug API was found in this tab.";
     setAngularAvailability(false);
+    treeTitle.textContent = "Components";
+    search.placeholder = "Filter components…";
+    search.setAttribute("aria-label", "Filter components");
+    setTabAvailability();
+    renderDomOnlyNotice();
     return;
   }
   setAngularAvailability(true);
-  runtimeBadge.dataset.state = next.status === "ok" ? "ready" : "limited";
-  runtimeBadge.textContent =
-    next.status === "ok"
-      ? `Angular ${next.version} · ${debug}`
-      : `Angular ${next.version} · Limited`;
+  treeTitle.textContent = mode === "dom-only" ? "Elements" : "Components";
+  search.placeholder =
+    mode === "dom-only" ? "Filter elements…" : "Filter components…";
+  search.setAttribute(
+    "aria-label",
+    mode === "dom-only" ? "Filter elements" : "Filter components",
+  );
+  runtimeBadge.dataset.state = mode === "dom-only" ? "limited" : "ready";
+  runtimeBadge.textContent = mode === "dom-only" ? "DOM-only mode" : debug;
   runtimeBadge.title =
-    next.status === "ok"
+    mode === "angular"
       ? "The component tree and available Angular debug APIs can be inspected."
-      : hasDomFallback
-        ? "Angular was detected without debug APIs. The panel shows a DOM-only fallback, not inferred Angular components."
-        : "Angular was detected, but this build does not expose every inspection API. Use a development build for fuller results.";
+      : "Showing DOM structure only because Angular debug APIs aren't available. Component names, inputs and injectors aren't inspected.";
+  setTabAvailability();
+  renderDomOnlyNotice();
 }
 function componentPath(node: ComponentNode, nodes: ComponentNode[]) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -185,16 +258,17 @@ function renderDetail() {
     textNote("Choose a component to inspect its runtime metadata.");
     return;
   }
-  title(n.name);
-  addKV("Host", `<${n.tag}>`);
   if (n.kind === "dom") {
-    addKV("Inspection", "DOM fallback — not an inferred Angular component");
+    title(`<${n.tag}>`);
+    addKV("Type", "HTML element (no Angular component detected)");
     addKV("Host size", `${Math.round(n.rect.w)} × ${Math.round(n.rect.h)}`);
     textNote(
-      "Angular runtime metadata is unavailable for this node in the current build.",
+      "Inputs, outputs and injector aren't available in DOM-only mode. Run a development build to see them.",
     );
     return;
   }
+  title(n.name);
+  addKV("Host", `<${n.tag}>`);
   addKV("Angular", n.version);
   addKV("Strategy", n.strategy);
   addKV(
@@ -210,7 +284,7 @@ function renderDetail() {
     textNote("Loading runtime detail…");
     return;
   }
-  if (mode === "injectors" || mode === "components") {
+  if (viewMode === "injectors" || viewMode === "components") {
     title("Injector resolution");
     if (!detail.injectors.length) textNote("Injector information unavailable.");
     for (const i of detail.injectors) {
@@ -250,7 +324,7 @@ function renderDetail() {
         );
       }
   }
-  if (mode === "signals" || mode === "components") {
+  if (viewMode === "signals" || viewMode === "components") {
     title("Signals");
     textNote(detail.signals.note);
     if (signalSelection) {
@@ -302,7 +376,9 @@ function renderTree() {
   }
   const matched = new Set(
     nodes
-      .filter((n) => !q || `${n.name} ${n.tag}`.toLowerCase().includes(q))
+      .filter(
+        (n) => !q || `${displayName(n)} ${n.tag}`.toLowerCase().includes(q),
+      )
       .map((n) => n.id),
   );
   const visible: ComponentNode[] = [];
@@ -317,7 +393,9 @@ function renderTree() {
     for (const child of children.get(node.id) || []) visit(child);
   };
   for (const root of children.get(null) || []) visit(root);
-  $("count").textContent = `${visible.length}/${nodes.length}`;
+  $("count").textContent = q
+    ? `${visible.length}/${nodes.length}`
+    : String(nodes.length);
   const first = Math.max(0, Math.floor(treeScrollTop / treeRowHeight) - 8),
     last = Math.min(
       visible.length,
@@ -342,7 +420,7 @@ function renderTree() {
     b.setAttribute("aria-current", String(n.id === selected));
     b.title =
       n.kind === "dom"
-        ? `DOM fallback node <${n.tag}>; not a verified Angular component`
+        ? `<${n.tag}> — DOM-only mode, not a verified Angular component`
         : `${n.name} <${n.tag}>`;
     if (hasChildren) {
       const toggle = element(
@@ -375,7 +453,7 @@ function renderTree() {
       });
       b.append(toggle);
     } else b.append(element("i", "◇"));
-    b.append(element("span", n.name));
+    b.append(element("span", displayName(n)));
     b.addEventListener("click", () => select(n.id));
     item.append(b);
     frag.append(item);
@@ -385,14 +463,14 @@ function renderTree() {
 }
 function renderView() {
   const s = snapshot;
-  $("controls").hidden = mode !== "components";
-  $("controls").style.display = mode === "components" ? "flex" : "none";
+  $("controls").hidden = viewMode !== "components";
+  $("controls").style.display = viewMode === "components" ? "flex" : "none";
   if (!s) {
     scene.clear();
     view.replaceChildren(element("div", "No snapshot available.", "empty"));
     return;
   }
-  if (mode === "components") {
+  if (viewMode === "components") {
     let nodes = s.nodes;
     if (focus.checked && selected) {
       const ids = branch(nodes, selected);
@@ -414,7 +492,7 @@ function renderView() {
     legend.textContent = "";
     return;
   }
-  if (mode === "injectors") {
+  if (viewMode === "injectors") {
     const g = injectorGraph(detail);
     renderGraph(view, g.nodes, g.edges, (id) => {
       const item = document.getElementById(
@@ -454,7 +532,7 @@ async function loadDetail() {
       throw Error("Invalid detail response");
     detail = result;
     renderDetail();
-    if (mode !== "components") renderView();
+    if (viewMode !== "components") renderView();
   } catch (e) {
     if (req === detailRequest) {
       detail = null;
@@ -502,16 +580,13 @@ async function refresh(visualBudget: "standard" | "expanded" = "standard") {
     status.dataset.stale = "false";
     detail = null;
     detailRequest++;
-    $("version").textContent =
-      `Angular ${next.version} · ${next.nodes.some((node) => node.kind === "dom") ? "DOM fallback" : next.capabilities.legacy ? "legacy" : next.capabilities.components ? "debug API" : "limited"}`;
+    $("version").textContent = `Angular ${next.version}`;
     message(
       [
         next.status === "not-angular"
           ? "Angular was not detected."
           : next.status === "limited"
-            ? next.nodes.some((node) => node.kind === "dom")
-              ? `${next.nodes.length} DOM nodes · Angular component metadata unavailable.`
-              : "Angular runtime inspection is limited."
+            ? "Angular runtime inspection is limited."
             : `${next.nodes.length} components · ${next.scanned} elements scanned`,
         ...next.warnings,
       ].join(" | "),
@@ -576,9 +651,9 @@ values.addEventListener("change", () => {
 });
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-mode]"))
   b.addEventListener("click", () => {
-    mode = b.dataset.mode || "components";
-    for (const o of document.querySelectorAll("[data-mode]"))
-      o.setAttribute("aria-pressed", String(o === b));
+    viewMode = b.dataset.mode || "components";
+    for (const o of document.querySelectorAll<HTMLButtonElement>("[data-mode]"))
+      o.setAttribute("aria-pressed", String(o.dataset.mode === viewMode));
     renderDetail();
     renderView();
   });
@@ -590,6 +665,17 @@ $("reset").addEventListener("click", () => {
   spread.value = "60";
   settings();
   scene.reset();
+});
+domOnlyHelp.addEventListener("click", () => {
+  domOnlyHelpText.hidden = !domOnlyHelpText.hidden;
+  domOnlyHelp.setAttribute("aria-expanded", String(!domOnlyHelpText.hidden));
+});
+domOnlyDismiss.addEventListener("click", () => {
+  domOnlyDismissed = true;
+  try {
+    sessionStorage.setItem("aa-dom-only-dismissed", "1");
+  } catch {}
+  renderDomOnlyNotice();
 });
 $("reveal").addEventListener("click", async () => {
   if (!selected) return;

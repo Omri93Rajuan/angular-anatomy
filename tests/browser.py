@@ -282,7 +282,7 @@ with sync_playwright() as p:
     check(
         "Angular debug badge is shown",
         panel.locator("#runtime-badge").get_attribute("data-state") == "ready"
-        and "Angular" in panel.locator("#runtime-badge").inner_text(),
+        and "Debug" in panel.locator("#runtime-badge").inner_text(),
     )
     check(
         "unsafe paint style rejected",
@@ -417,6 +417,34 @@ with sync_playwright() as p:
         "document.querySelector('#detail').textContent.includes('Signals')"
     )
     panel.screenshot(path=str(ROOT / "docs" / "preview.png"))
+    panel.evaluate(
+        """()=>{const s=window.__panelPayload.snapshot;s.status='limited';s.nodes=s.nodes.map(n=>({...n,kind:'dom',name:`DOM <${n.tag}>`,directives:[],strategy:'Unavailable',standalone:null}));s.capabilities={...s.capabilities,components:false,legacy:false};}"""
+    )
+    panel.get_by_role("button", name="Refresh", exact=True).click()
+    panel.wait_for_selector("#dom-only-banner:not([hidden])")
+    check(
+        "DOM-only mode has one focused explanation",
+        panel.locator("#dom-only-banner").count() == 1
+        and panel.locator("#tree-title").text_content() == "Elements"
+        and panel.locator("#runtime-badge").inner_text() == "DOM-only mode"
+        and "DOM " not in panel.locator(".tree-item").first.inner_text(),
+    )
+    check(
+        "DOM-only mode disables unavailable tabs",
+        panel.get_by_role("button", name="Injectors", exact=True).is_disabled()
+        and panel.get_by_role("button", name="Signals", exact=True).is_disabled(),
+    )
+    panel.locator("#dom-only-help").click()
+    check(
+        "DOM-only help describes the development build action",
+        panel.locator("#dom-only-help-text").is_visible()
+        and "ng serve" in panel.locator("#dom-only-help-text").inner_text(),
+    )
+    panel.locator("#dom-only-dismiss").click()
+    check(
+        "DOM-only banner dismisses for this session",
+        panel.locator("#dom-only-banner").is_hidden(),
+    )
     panel.evaluate(
         "()=>{const s=window.__panelPayload.snapshot;s.status='not-angular';s.nodes=[];s.capabilities={...s.capabilities,components:false,legacy:false};}"
     )

@@ -28,10 +28,35 @@
     <div id="status" role="status" aria-live="polite">
       Waiting for the inspected page.
     </div>
+    <section
+      id="dom-only-banner"
+      class="notice"
+      hidden
+      aria-label="DOM-only mode"
+    >
+      <div>
+        <strong>Angular component data isn't available</strong>
+        <p>
+          Angular's debug APIs (ng.*) weren't found on this page, which usually
+          means a production build. Showing the DOM structure only — component
+          names, inputs and injectors can't be inspected.
+        </p>
+      </div>
+      <div class="notice-actions">
+        <button id="dom-only-help" type="button" aria-expanded="false">
+          How to enable
+        </button>
+        <button id="dom-only-dismiss" type="button">Dismiss</button>
+      </div>
+      <p id="dom-only-help-text" class="notice-help" hidden>
+        Run a development build, e.g. <code>ng serve</code>, and reload the
+        page.
+      </p>
+    </section>
     <main>
       <aside class="tree">
         <div class="sectionhead">
-          <h2>Components</h2>
+          <h2 id="tree-title">Components</h2>
           <span id="count"></span>
         </div>
         <input
@@ -100,9 +125,7 @@
         >
       </aside>
     </main>
-    <footer>
-      Read-only runtime inspection · no telemetry · debug builds recommended
-    </footer>
+    <footer>Read-only runtime inspection · no telemetry</footer>
     <script type="module" src="js/panel.js"></script>
   </body>
 </html>

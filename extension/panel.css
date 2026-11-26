@@ -132,6 +132,41 @@ label {
   white-space: normal;
   font-size: 12px;
 }
+.notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  padding: 10px 15px;
+  border-bottom: 1px solid #8a6718;
+  background: #362c16;
+  color: #f9e4a6;
+  font-size: 12px;
+}
+.notice[hidden] {
+  display: none;
+}
+.notice strong {
+  display: block;
+  color: #fff1c3;
+}
+.notice p {
+  margin: 3px 0 0;
+  line-height: 1.35;
+}
+.notice-actions {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+}
+.notice-actions button {
+  padding: 4px 7px;
+  font-size: 11px;
+}
+.notice-help {
+  grid-column: 1 / -1;
+  border-top: 1px solid #7e661f;
+  padding-top: 7px;
+}
 main {
   flex: 1;
   min-height: 0;
