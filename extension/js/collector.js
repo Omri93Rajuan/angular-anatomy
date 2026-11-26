@@ -86,7 +86,7 @@ export function collect(request) {
     // In that case we offer a bounded DOM-only view of each Angular root. It is
     // deliberately separate from component discovery: a DOM node is never
     // presented as a guessed Angular component.
-    const domFallback = !capabilities.components && roots.length > 0;
+    let domFallback = !capabilities.components && roots.length > 0;
     const maxElements = 20000, maxNodes = domFallback ? 700 : 1800, maxMs = 450;
     const start = performance.now();
     let scanned = 0, truncated = false;
@@ -198,6 +198,72 @@ export function collect(request) {
         if (shadow)
             for (let i = shadow.length - 1; i >= 0; i--)
                 stack.push({ el: shadow[i], id: `${id}.s${i}`, parent, version: v });
+    }
+    // Angular 12 production builds may still expose the legacy `ng.probe`
+    // function even though it cannot inspect any host. Retry as a DOM fallback
+    // when that apparent capability produced no actual component records.
+    if (!records.length && roots.length && !domFallback) {
+        domFallback = true;
+        const deadline = performance.now() + 250;
+        const fallbackStack = [];
+        for (let i = roots.length - 1; i >= 0; i--)
+            fallbackStack.push({
+                el: roots[i],
+                id: `dom:${i}`,
+                parent: null,
+                version: str(roots[i].getAttribute("ng-version")) || "unknown",
+            });
+        while (fallbackStack.length) {
+            if (records.length >= 700 || performance.now() > deadline) {
+                truncated = true;
+                break;
+            }
+            const item = fallbackStack.pop();
+            const { el, id } = item;
+            scanned++;
+            const v = str(el.getAttribute("ng-version")) || item.version;
+            let parent = item.parent;
+            const r = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            const visible = r.width > 1 &&
+                r.height > 1 &&
+                style.display !== "none" &&
+                style.visibility !== "hidden";
+            if (visible) {
+                const node = {
+                    id,
+                    kind: "dom",
+                    name: `DOM <${el.localName}>`,
+                    tag: el.localName,
+                    version: v,
+                    parent,
+                    visualParent: parent,
+                    depth: 0,
+                    rect: { x: r.x, y: r.y, w: r.width, h: r.height },
+                    directives: [],
+                    strategy: "Unavailable",
+                    standalone: null,
+                };
+                records.push({ el, instance: null, node });
+                parent = id;
+            }
+            for (let i = el.children.length - 1; i >= 0; i--)
+                fallbackStack.push({
+                    el: el.children[i],
+                    id: `${id}.${i}`,
+                    parent,
+                    version: v,
+                });
+            const shadow = el.shadowRoot?.children;
+            if (shadow)
+                for (let i = shadow.length - 1; i >= 0; i--)
+                    fallbackStack.push({
+                        el: shadow[i],
+                        id: `${id}.s${i}`,
+                        parent,
+                        version: v,
+                    });
+        }
     }
     const map = new Map(records.map((r) => [r.node.id, r.node]));
     if (capabilities.owner)
