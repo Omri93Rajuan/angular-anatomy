@@ -1,0 +1,765 @@
+import { inspect, subscribeNavigation } from "./bridge.js";
+import {
+  Scene,
+  element,
+  branch,
+  renderGraph,
+  injectorGraph,
+} from "./visual.js";
+import type { Snapshot, Detail, ComponentNode } from "./model.js";
+const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
+const view = $("view"),
+  scene = new Scene(view),
+  tree = $("tree"),
+  detailEl = $("detail"),
+  legend = $("legend"),
+  status = $("status"),
+  runtimeBadge = $("runtime-badge");
+const search = $<HTMLInputElement>("search"),
+  live = $<HTMLInputElement>("live"),
+  values = $<HTMLInputElement>("values"),
+  focus = $<HTMLInputElement>("focus"),
+  wrappers = $<HTMLInputElement>("wrappers"),
+  autoDepth = $<HTMLInputElement>("auto-depth"),
+  spread = $<HTMLInputElement>("spread"),
+  zoom = $<HTMLInputElement>("zoom");
+let snapshot: Snapshot | null = null,
+  detail: Detail | null = null,
+  selected: string | null = null,
+  mode = "components",
+  generation = 0,
+  refreshing = false,
+  detailRequest = 0,
+  signalSelection: string | null = null,
+  stale = false,
+  picking = false,
+  pickTimer: number | undefined,
+  watchRevision = 0,
+  watchTimer: number | undefined,
+  changed = new Set<string>(),
+  angularAvailable = false;
+const collapsed = new Set<string>();
+let treeScrollTop = 0;
+const treeRowHeight = 28;
+function message(text: string) {
+  status.textContent = text;
+}
+const angularControlIds = [
+  "pick",
+  "export",
+  "front",
+  "reset",
+  "capture-more",
+  "highlight",
+  "reveal",
+] as const;
+const angularInputIds = [
+  "live",
+  "values",
+  "focus",
+  "wrappers",
+  "capture",
+  "auto-depth",
+  "spread",
+  "zoom",
+  "search",
+] as const;
+function setAngularAvailability(available: boolean) {
+  angularAvailable = available;
+  for (const id of angularControlIds)
+    $<HTMLButtonElement>(id).disabled = !available;
+  for (const id of angularInputIds)
+    $<HTMLInputElement>(id).disabled = !available;
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-mode]",
+  ))
+    button.disabled = !available;
+  if (available) spread.disabled = autoDepth.checked;
+}
+function renderRuntimeState(next: Snapshot) {
+  const debug = next.capabilities.legacy
+    ? "Legacy debug API"
+    : next.capabilities.components
+      ? "Debug APIs"
+      : "Limited runtime";
+  if (next.status === "not-angular") {
+    runtimeBadge.dataset.state = "missing";
+    runtimeBadge.textContent = "Not an Angular application";
+    runtimeBadge.title =
+      "No Angular runtime marker or debug API was found in this tab.";
+    setAngularAvailability(false);
+    return;
+  }
+  setAngularAvailability(true);
+  runtimeBadge.dataset.state = next.status === "ok" ? "ready" : "limited";
+  runtimeBadge.textContent =
+    next.status === "ok"
+      ? `Angular ${next.version} · ${debug}`
+      : `Angular ${next.version} · Limited`;
+  runtimeBadge.title =
+    next.status === "ok"
+      ? "The component tree and available Angular debug APIs can be inspected."
+      : "Angular was detected, but this build does not expose every inspection API. Use a development build for fuller results.";
+}
+function componentPath(node: ComponentNode, nodes: ComponentNode[]) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const path: string[] = [];
+  let current: ComponentNode | undefined = node;
+  for (let depth = 0; current && depth < 50; depth++) {
+    path.push(`${current.name}<${current.tag}>`);
+    current = current.parent ? byId.get(current.parent) : undefined;
+  }
+  return path.reverse().join(" › ");
+}
+function restoreSelection(
+  previous: ComponentNode | undefined,
+  previousNodes: ComponentNode[],
+  nextNodes: ComponentNode[],
+) {
+  if (!previous) return nextNodes[0]?.id || null;
+  const exact = nextNodes.find(
+    (n) =>
+      n.id === previous.id &&
+      n.name === previous.name &&
+      n.tag === previous.tag,
+  );
+  if (exact) return exact.id;
+  const path = componentPath(previous, previousNodes);
+  const candidates = nextNodes.filter(
+    (n) =>
+      n.name === previous.name &&
+      n.tag === previous.tag &&
+      componentPath(n, nextNodes) === path,
+  );
+  if (!candidates.length) return nextNodes[0]?.id || null;
+  const cx = previous.rect.x + previous.rect.w / 2,
+    cy = previous.rect.y + previous.rect.h / 2;
+  candidates.sort(
+    (a, b) =>
+      Math.hypot(a.rect.x + a.rect.w / 2 - cx, a.rect.y + a.rect.h / 2 - cy) -
+      Math.hypot(b.rect.x + b.rect.w / 2 - cx, b.rect.y + b.rect.h / 2 - cy),
+  );
+  return candidates[0]!.id;
+}
+function changedNodes(previous: ComponentNode[], next: ComponentNode[]) {
+  const before = new Map(previous.map((n) => [n.id, n]));
+  return new Set(
+    next
+      .filter((n) => {
+        const old = before.get(n.id);
+        return (
+          !!old &&
+          (old.name !== n.name ||
+            old.tag !== n.tag ||
+            old.parent !== n.parent ||
+            Math.abs(old.rect.x - n.rect.x) > 0.5 ||
+            Math.abs(old.rect.y - n.rect.y) > 0.5 ||
+            Math.abs(old.rect.w - n.rect.w) > 0.5 ||
+            Math.abs(old.rect.h - n.rect.h) > 0.5)
+        );
+      })
+      .map((n) => n.id),
+  );
+}
+function addKV(key: string, value: string) {
+  const row = element("div", undefined, "kv");
+  row.append(element("span", key), element("span", value));
+  detailEl.append(row);
+}
+function textNote(text: string) {
+  detailEl.append(element("p", text, "muted"));
+}
+function title(text: string) {
+  detailEl.append(element("h3", text));
+}
+function renderDetail() {
+  detailEl.replaceChildren();
+  const n = snapshot?.nodes.find((n) => n.id === selected);
+  $<HTMLButtonElement>("reveal").disabled = !n;
+  $<HTMLButtonElement>("highlight").disabled = !n;
+  if (!n) {
+    textNote("Choose a component to inspect its runtime metadata.");
+    return;
+  }
+  title(n.name);
+  addKV("Host", `<${n.tag}>`);
+  addKV("Angular", n.version);
+  addKV("Strategy", n.strategy);
+  addKV(
+    "Standalone",
+    n.standalone === null ? "Unavailable" : String(n.standalone),
+  );
+  addKV("Host size", `${Math.round(n.rect.w)} × ${Math.round(n.rect.h)}`);
+  if (n.directives.length) {
+    title("Directives");
+    for (const d of n.directives) detailEl.append(element("span", d, "chip"));
+  }
+  if (!detail) {
+    textNote("Loading runtime detail…");
+    return;
+  }
+  if (mode === "injectors" || mode === "components") {
+    title("Injector resolution");
+    if (!detail.injectors.length) textNote("Injector information unavailable.");
+    for (const i of detail.injectors) {
+      const group = element("details");
+      group.id = `provider-${i.id}`;
+      group.append(element("summary", `${i.name} · ${i.kind}`));
+      if (i.providers === null)
+        group.append(element("p", "Provider discovery unavailable.", "muted"));
+      else if (!i.providers.length)
+        group.append(element("p", "No recorded providers.", "muted"));
+      else
+        for (const p of i.providers)
+          group.append(
+            element("span", p.name + (p.multi ? " (multi)" : ""), "chip"),
+          );
+      detailEl.append(group);
+    }
+    title("Recorded dependencies");
+    if (detail.dependencies === null)
+      textNote(
+        "Dependency records unavailable. No service is instantiated by this tool.",
+      );
+    else if (!detail.dependencies.length) textNote("No recorded dependencies.");
+    else
+      for (const d of detail.dependencies) {
+        addKV(
+          d.name,
+          [
+            d.injectorId
+              ? detail.injectors.find((i) => i.id === d.injectorId)?.name
+              : "Source unknown",
+            d.instanceId ? `local identity ${d.instanceId}` : "",
+            ...d.flags,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
+      }
+  }
+  if (mode === "signals" || mode === "components") {
+    title("Signals");
+    textNote(detail.signals.note);
+    if (signalSelection) {
+      const n = detail.signals.nodes.find((n) => n.id === signalSelection);
+      if (n) {
+        addKV("Selected", n.name);
+        addKV("Kind", n.kind);
+        if (n.value !== undefined) addKV("Value", n.value);
+        const incoming = detail.signals.edges
+          .filter((e) => e.consumer === n.id)
+          .map(
+            (e) =>
+              detail!.signals.nodes.find((v) => v.id === e.producer)?.name ||
+              e.producer,
+          );
+        const outgoing = detail.signals.edges
+          .filter((e) => e.producer === n.id)
+          .map(
+            (e) =>
+              detail!.signals.nodes.find((v) => v.id === e.consumer)?.name ||
+              e.consumer,
+          );
+        addKV("Reads", incoming.join(", ") || "—");
+        addKV("Used by", outgoing.join(", ") || "—");
+      }
+    }
+    for (const s of detail.signals.nodes) {
+      const b = element("button", `${s.name} · ${s.kind}`, "chip");
+      b.addEventListener("click", () => {
+        signalSelection = s.id;
+        renderDetail();
+      });
+      detailEl.append(b);
+    }
+  }
+  for (const w of detail.warnings) textNote(w);
+}
+function renderTree() {
+  tree.replaceChildren();
+  const q = search.value.toLowerCase().trim(),
+    nodes = snapshot?.nodes || [],
+    byId = new Map(nodes.map((n) => [n.id, n])),
+    children = new Map<string | null, ComponentNode[]>();
+  for (const n of nodes) {
+    const parent = byId.has(n.parent || "") ? n.parent : null;
+    const list = children.get(parent) || [];
+    list.push(n);
+    children.set(parent, list);
+  }
+  const matched = new Set(
+    nodes
+      .filter((n) => !q || `${n.name} ${n.tag}`.toLowerCase().includes(q))
+      .map((n) => n.id),
+  );
+  const visible: ComponentNode[] = [];
+  const visit = (node: ComponentNode) => {
+    if (q) {
+      if (matched.has(node.id)) visible.push(node);
+      for (const child of children.get(node.id) || []) visit(child);
+      return;
+    }
+    visible.push(node);
+    if (collapsed.has(node.id)) return;
+    for (const child of children.get(node.id) || []) visit(child);
+  };
+  for (const root of children.get(null) || []) visit(root);
+  $("count").textContent = `${visible.length}/${nodes.length}`;
+  const first = Math.max(0, Math.floor(treeScrollTop / treeRowHeight) - 8),
+    last = Math.min(
+      visible.length,
+      Math.ceil((treeScrollTop + tree.clientHeight) / treeRowHeight) + 8,
+    );
+  const spacer = element("div");
+  spacer.style.height = `${visible.length * treeRowHeight}px`;
+  spacer.style.position = "relative";
+  const frag = document.createDocumentFragment();
+  for (let index = first; index < last; index++) {
+    const n = visible[index]!;
+    const hasChildren = (children.get(n.id) || []).length > 0;
+    const item = element("div");
+    item.setAttribute("role", "listitem");
+    item.style.cssText = `position:absolute;top:${index * treeRowHeight}px;left:0;right:0;height:${treeRowHeight}px`;
+    const b = element(
+      "button",
+      undefined,
+      `tree-item${changed.has(n.id) ? " changed" : ""}`,
+    );
+    b.style.paddingLeft = `${6 + Math.min(n.depth, 12) * 11}px`;
+    b.setAttribute("aria-current", String(n.id === selected));
+    b.title = `${n.name} <${n.tag}>`;
+    if (hasChildren) {
+      const toggle = element(
+        "span",
+        collapsed.has(n.id) ? "›" : "⌄",
+        "tree-toggle",
+      );
+      const change = () => {
+        if (collapsed.has(n.id)) collapsed.delete(n.id);
+        else collapsed.add(n.id);
+        renderTree();
+      };
+      toggle.setAttribute("role", "button");
+      toggle.tabIndex = 0;
+      toggle.setAttribute(
+        "aria-label",
+        `${collapsed.has(n.id) ? "Expand" : "Collapse"} ${n.name}`,
+      );
+      toggle.setAttribute("aria-expanded", String(!collapsed.has(n.id)));
+      toggle.addEventListener("click", (event) => {
+        event.stopPropagation();
+        change();
+      });
+      toggle.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          change();
+        }
+      });
+      b.append(toggle);
+    } else b.append(element("i", "◇"));
+    b.append(element("span", n.name));
+    b.addEventListener("click", () => select(n.id));
+    item.append(b);
+    frag.append(item);
+  }
+  spacer.append(frag);
+  tree.append(spacer);
+}
+function renderView() {
+  const s = snapshot;
+  $("controls").hidden = mode !== "components";
+  $("controls").style.display = mode === "components" ? "flex" : "none";
+  if (!s) {
+    scene.clear();
+    view.replaceChildren(element("div", "No snapshot available.", "empty"));
+    return;
+  }
+  if (mode === "components") {
+    let nodes = s.nodes;
+    if (focus.checked && selected) {
+      const ids = branch(nodes, selected);
+      nodes = nodes.filter((n) => ids.has(n.id));
+    }
+    const count = scene.render(s, nodes, selected, changed, select);
+    legend.textContent = `${count} visible layers · ${s.visual?.items.length || 0} visual fragments · ${changed.size ? `${changed.size} changed · ` : ""}${s.visual ? "reconstructed UI" : "wireframe"} · drag to rotate · Shift+drag to pan · scroll to zoom${s.visual?.notes.length ? " · " + s.visual.notes.join(" ") : ""}`;
+    return;
+  }
+  scene.clear();
+  if (!detail) {
+    view.replaceChildren(
+      element(
+        "div",
+        "Select a component to inspect its runtime graph.",
+        "empty",
+      ),
+    );
+    legend.textContent = "";
+    return;
+  }
+  if (mode === "injectors") {
+    const g = injectorGraph(detail);
+    renderGraph(view, g.nodes, g.edges, (id) => {
+      const item = document.getElementById(
+        `provider-${id}`,
+      ) as HTMLDetailsElement | null;
+      if (item) {
+        item.open = true;
+        item.scrollIntoView({ block: "nearest" });
+      }
+    });
+    legend.textContent =
+      "Arrows follow injector lookup order; provider lists are in the inspector.";
+  } else {
+    const g = detail.signals;
+    renderGraph(view, g.nodes, g.edges, (id) => {
+      signalSelection = id;
+      renderDetail();
+    });
+    legend.textContent = g.note;
+  }
+}
+async function loadDetail() {
+  const id = selected;
+  if (!id) return;
+  const req = ++detailRequest;
+  try {
+    const result = await inspect<Detail>({
+      kind: "detail",
+      id,
+      values: values.checked,
+    });
+    if (req !== detailRequest || selected !== id) return;
+    if (
+      !Array.isArray(result.injectors) ||
+      !Array.isArray(result.signals?.nodes)
+    )
+      throw Error("Invalid detail response");
+    detail = result;
+    renderDetail();
+    if (mode !== "components") renderView();
+  } catch (e) {
+    if (req === detailRequest) {
+      detail = null;
+      renderDetail();
+      textNote(e instanceof Error ? e.message : "Detail unavailable.");
+    }
+  }
+}
+function select(id: string) {
+  if (selected === id && detail) return;
+  selected = id;
+  detail = null;
+  signalSelection = null;
+  detailRequest++;
+  renderTree();
+  renderDetail();
+  renderView();
+  void loadDetail();
+}
+async function refresh(visualBudget: "standard" | "expanded" = "standard") {
+  if (refreshing) return;
+  refreshing = true;
+  const g = ++generation;
+  try {
+    const next = await inspect<Snapshot>({
+      kind: "snapshot",
+      visual: $<HTMLInputElement>("capture").checked,
+      ...(visualBudget === "expanded" ? { visualBudget } : {}),
+    });
+    if (g !== generation) return;
+    if (next.schema !== 1 || !Array.isArray(next.nodes) || !next.capabilities)
+      throw Error("Unsupported snapshot");
+    renderRuntimeState(next);
+    const previousNodes = snapshot?.nodes || [],
+      prev = previousNodes.find((n) => n.id === selected);
+    changed = changedNodes(previousNodes, next.nodes);
+    if (!$<HTMLInputElement>("capture").checked) delete next.visual;
+    snapshot = next;
+    const restored = restoreSelection(prev, previousNodes, next.nodes);
+    if (restored !== selected) {
+      selected = restored;
+      signalSelection = null;
+    }
+    stale = false;
+    status.dataset.stale = "false";
+    detail = null;
+    detailRequest++;
+    $("version").textContent =
+      `Angular ${next.version} · ${next.capabilities.legacy ? "legacy" : next.capabilities.components ? "debug API" : "limited"}`;
+    message(
+      [
+        next.status === "not-angular"
+          ? "Angular was not detected."
+          : next.status === "limited"
+            ? "Angular runtime inspection is limited."
+            : `${next.nodes.length} components · ${next.scanned} elements scanned`,
+        ...next.warnings,
+      ].join(" | "),
+    );
+    $<HTMLButtonElement>("capture-more").disabled =
+      !next.visual?.truncated || visualBudget === "expanded";
+    renderTree();
+    renderDetail();
+    renderView();
+    if (selected) await loadDetail();
+  } catch (e) {
+    runtimeBadge.dataset.state = "error";
+    runtimeBadge.textContent = "Inspection unavailable";
+    runtimeBadge.title =
+      "Reload the inspected page or open an Angular development application.";
+    setAngularAvailability(false);
+    message(e instanceof Error ? e.message : "Inspection failed.");
+  } finally {
+    refreshing = false;
+  }
+}
+$("capture").addEventListener("change", () => {
+  if (snapshot) {
+    delete snapshot.visual;
+    renderView();
+  }
+  void refresh();
+});
+$("capture-more").addEventListener("click", () => void refresh("expanded"));
+$("front").addEventListener("click", () => {
+  const front = $("front").getAttribute("aria-pressed") !== "true";
+  $("front").setAttribute("aria-pressed", String(front));
+  scene.setFront(front);
+});
+$("labels").addEventListener("change", () =>
+  scene.setLabels($<HTMLInputElement>("labels").checked),
+);
+wrappers.addEventListener("change", () => {
+  scene.setWrappers(wrappers.checked);
+  renderView();
+});
+autoDepth.addEventListener("change", () => {
+  spread.disabled = autoDepth.checked;
+  scene.setAutoDepth(autoDepth.checked);
+  renderView();
+});
+view.addEventListener("scenezoom", (e) => {
+  zoom.value = String((e as CustomEvent<number>).detail);
+});
+tree.addEventListener("scroll", () => {
+  treeScrollTop = tree.scrollTop;
+  renderTree();
+});
+$("refresh").addEventListener("click", () => void refresh());
+search.addEventListener("input", renderTree);
+focus.addEventListener("change", renderView);
+values.addEventListener("change", () => {
+  detail = null;
+  signalSelection = null;
+  renderDetail();
+  void loadDetail();
+});
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-mode]"))
+  b.addEventListener("click", () => {
+    mode = b.dataset.mode || "components";
+    for (const o of document.querySelectorAll("[data-mode]"))
+      o.setAttribute("aria-pressed", String(o === b));
+    renderDetail();
+    renderView();
+  });
+const settings = () => scene.settings(Number(zoom.value), Number(spread.value));
+spread.addEventListener("input", settings);
+zoom.addEventListener("input", settings);
+$("reset").addEventListener("click", () => {
+  zoom.value = "90";
+  spread.value = "60";
+  settings();
+  scene.reset();
+});
+$("reveal").addEventListener("click", async () => {
+  if (!selected) return;
+  try {
+    const r = await inspect<{ revealed: boolean }>({
+      kind: "reveal",
+      id: selected,
+    });
+    message(
+      r.revealed
+        ? "Selected host scrolled into view."
+        : "Host disappeared. Refresh the tree.",
+    );
+  } catch {
+    message("Could not reveal the host.");
+  }
+});
+$("highlight").addEventListener("click", async () => {
+  if (!selected) return;
+  try {
+    const r = await inspect<{ highlighted: boolean }>({
+      kind: "highlight",
+      id: selected,
+      durationMs: 1200,
+    });
+    message(
+      r.highlighted
+        ? "Selected host highlighted on the page."
+        : "Host disappeared. Refresh the tree.",
+    );
+  } catch {
+    message("Could not highlight the host.");
+  }
+});
+function setPicking(active: boolean) {
+  picking = active;
+  const button = $<HTMLButtonElement>("pick");
+  button.setAttribute("aria-pressed", String(active));
+  button.textContent = active ? "Cancel pick" : "Pick on page";
+}
+async function pollPick() {
+  if (!picking) return;
+  try {
+    const result = await inspect<{
+      picking: "active" | "selected" | "cancelled";
+      id?: string;
+    }>({ kind: "pick-result" });
+    if (!picking) return;
+    if (result.picking === "active") {
+      pickTimer = setTimeout(() => void pollPick(), 120);
+      return;
+    }
+    setPicking(false);
+    if (result.picking === "selected" && result.id) {
+      select(result.id);
+      message("Component selected from the page.");
+    } else message("Page pick cancelled.");
+  } catch {
+    setPicking(false);
+    message("Page pick failed.");
+  }
+}
+$("pick").addEventListener("click", async () => {
+  if (picking) {
+    if (pickTimer !== undefined) clearTimeout(pickTimer);
+    try {
+      await inspect<{ picking: "cancelled" }>({ kind: "pick-cancel" });
+    } catch {}
+    setPicking(false);
+    message("Page pick cancelled.");
+    return;
+  }
+  try {
+    const result = await inspect<{ picking: "active" }>({
+      kind: "pick-start",
+      timeoutMs: 15000,
+    });
+    if (result.picking === "active") {
+      setPicking(true);
+      message("Move over a component and click it. Press Escape to cancel.");
+      void pollPick();
+    }
+  } catch {
+    message("Could not start page pick.");
+  }
+});
+$("export").addEventListener("click", () => {
+  if (!snapshot) return;
+  const clean = detail
+    ? {
+        ...detail,
+        signals: {
+          ...detail.signals,
+          nodes: detail.signals.nodes.map(({ value, ...n }) => n),
+        },
+      }
+    : null;
+  const blob = new Blob(
+    [
+      JSON.stringify(
+        {
+          snapshot: (({ visual, ...metadata }) => metadata)(snapshot),
+          detail: clean,
+        },
+        null,
+        2,
+      ),
+    ],
+    { type: "application/json" },
+  );
+  const url = URL.createObjectURL(blob),
+    a = element("a");
+  a.href = url;
+  a.download = "angular-anatomy.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+async function stopWatching() {
+  if (watchTimer !== undefined) clearTimeout(watchTimer);
+  watchTimer = undefined;
+  try {
+    await inspect<{ watching: boolean; revision: number }>({
+      kind: "watch-stop",
+    });
+  } catch {}
+}
+async function pollWatch() {
+  if (!live.checked || document.hidden) return;
+  try {
+    const result = await inspect<{ watching: boolean; revision: number }>({
+      kind: "watch-result",
+    });
+    if (!live.checked) return;
+    if (!result.watching) {
+      void startWatching();
+      return;
+    }
+    if (result.revision !== watchRevision) {
+      watchRevision = result.revision;
+      void refresh();
+    }
+  } catch {
+  } finally {
+    if (live.checked) watchTimer = setTimeout(() => void pollWatch(), 350);
+  }
+}
+async function startWatching() {
+  try {
+    const result = await inspect<{ watching: boolean; revision: number }>({
+      kind: "watch-start",
+    });
+    watchRevision = result.revision;
+    if (live.checked && watchTimer === undefined)
+      watchTimer = setTimeout(() => void pollWatch(), 350);
+  } catch {
+    message("Follow changes is unavailable on this page.");
+  }
+}
+live.addEventListener("change", () => {
+  if (live.checked) {
+    void startWatching();
+    void refresh();
+  } else void stopWatching();
+});
+const unsubscribeNavigation = subscribeNavigation(() => {
+  stale = true;
+  status.dataset.stale = "true";
+  detail = null;
+  detailRequest++;
+  message("The inspected page navigated; this snapshot is stale.");
+  if (live.checked)
+    setTimeout(() => {
+      void startWatching();
+      void refresh();
+    }, 350);
+});
+setAngularAvailability(false);
+addEventListener(
+  "unload",
+  () => {
+    unsubscribeNavigation();
+    void stopWatching();
+    if (pickTimer !== undefined) clearTimeout(pickTimer);
+    if (picking)
+      void inspect<{ picking: "cancelled" }>({ kind: "pick-cancel" });
+  },
+  { once: true },
+);
+void refresh();

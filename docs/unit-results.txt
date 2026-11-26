@@ -1,0 +1,67 @@
+
+> angular-anatomy@0.3.0 test
+> npm run build && node --test tests/*.test.mjs
+
+
+> angular-anatomy@0.3.0 build
+> tsc -p tsconfig.json && node scripts/package.mjs
+
+Validated package Angular Anatomy 0.3.0
+TAP version 13
+# Subtest: manifest v3 has no host permissions or network access
+ok 1 - manifest v3 has no host permissions or network access
+  ---
+  duration_ms: 3.603308
+  type: 'test'
+  ...
+# Subtest: collector serializes as a standalone function without external module references
+ok 2 - collector serializes as a standalone function without external module references
+  ---
+  duration_ms: 0.941827
+  type: 'test'
+  ...
+# Subtest: branch traversal terminates on cycles
+ok 3 - branch traversal terminates on cycles
+  ---
+  duration_ms: 0.595697
+  type: 'test'
+  ...
+# Subtest: branch excludes siblings
+ok 4 - branch excludes siblings
+  ---
+  duration_ms: 0.229177
+  type: 'test'
+  ...
+# Subtest: graph places producers before consumers
+ok 5 - graph places producers before consumers
+  ---
+  duration_ms: 0.288094
+  type: 'test'
+  ...
+# Subtest: graph cycles and invalid edges remain bounded
+ok 6 - graph cycles and invalid edges remain bounded
+  ---
+  duration_ms: 0.268406
+  type: 'test'
+  ...
+# Subtest: injector graph follows resolution order
+ok 7 - injector graph follows resolution order
+  ---
+  duration_ms: 0.44854
+  type: 'test'
+  ...
+# Subtest: paint value validator rejects network-bearing and escaped CSS
+ok 8 - paint value validator rejects network-bearing and escaped CSS
+  ---
+  duration_ms: 0.33929
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 70.966829

@@ -1,0 +1,48 @@
+name: Extension CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: pip install -r requirements-dev.txt
+      - run: black --check tests
+      - run: python -m playwright install --with-deps chromium
+      - run: npm run test:browser
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: xvfb-run -a env TEST_EXTENSION_INSTALL=1 npm run test:browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-package
+          path: dist/angular-anatomy-extension-*.zip
+  angular-runtime:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        angular: [12, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: node scripts/build-fixture.mjs ${{ matrix.angular }}
+      - run: pip install -r requirements-dev.txt
+      - run: black --check tests
+      - run: python -m playwright install --with-deps chromium
+      - run: npm run test:angular

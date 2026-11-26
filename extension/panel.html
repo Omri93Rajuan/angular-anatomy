@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Angular Anatomy</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="icons/32.png" alt="" />
+        <div>
+          <b>Angular Anatomy</b><span id="version">Connecting…</span
+          ><span id="runtime-badge" class="runtime-badge" data-state="loading"
+            >Checking Angular…</span
+          >
+        </div>
+      </div>
+      <div class="tools">
+        <button id="refresh">Refresh</button
+        ><button id="pick" aria-pressed="false">Pick on page</button
+        ><label title="Refresh after page changes and navigation"
+          ><input id="live" type="checkbox" /> Follow changes</label
+        ><button id="export">Export JSON</button>
+      </div>
+    </header>
+    <div id="status" role="status" aria-live="polite">
+      Waiting for the inspected page.
+    </div>
+    <main>
+      <aside class="tree">
+        <div class="sectionhead">
+          <h2>Components</h2>
+          <span id="count"></span>
+        </div>
+        <input
+          id="search"
+          type="search"
+          placeholder="Filter components…"
+          aria-label="Filter components"
+        />
+        <div id="tree" role="list"></div>
+      </aside>
+      <section class="workspace">
+        <nav aria-label="Inspection mode">
+          <button data-mode="components" aria-pressed="true">3D layers</button
+          ><button data-mode="injectors" aria-pressed="false">Injectors</button
+          ><button data-mode="signals" aria-pressed="false">Signals</button>
+        </nav>
+        <div id="controls">
+          <label
+            >Separation
+            <input
+              id="spread"
+              type="range"
+              min="0"
+              max="120"
+              value="60"
+              disabled /></label
+          ><label
+            ><input id="auto-depth" type="checkbox" checked /> Auto depth</label
+          ><label
+            >Zoom
+            <input
+              id="zoom"
+              type="range"
+              min="20"
+              max="300"
+              value="90" /></label
+          ><button id="front" aria-pressed="false">Front</button
+          ><button id="reset">Reset</button
+          ><label><input id="labels" type="checkbox" checked /> Labels</label
+          ><label><input id="wrappers" type="checkbox" /> DOM boxes</label
+          ><label
+            title="Captures visible page text and images locally; may contain sensitive data"
+            ><input id="capture" type="checkbox" checked /> Page
+            appearance</label
+          ><button id="capture-more" title="Use a larger local capture budget">
+            Capture more</button
+          ><label><input id="focus" type="checkbox" /> Selected branch</label>
+        </div>
+        <div id="view" tabindex="0" aria-label="Inspection visualization">
+          <div class="empty">Loading…</div>
+        </div>
+        <div id="legend"></div>
+      </section>
+      <aside class="details">
+        <div class="sectionhead">
+          <h2>Inspector</h2>
+          <div class="inspector-tools">
+            <button id="highlight" disabled>Highlight</button
+            ><button id="reveal" disabled>Reveal</button>
+          </div>
+        </div>
+        <div id="detail"></div>
+        <label class="privacy"
+          ><input type="checkbox" id="values" /> Show primitive signal values
+          (may contain sensitive data)</label
+        >
+      </aside>
+    </main>
+    <footer>
+      Read-only runtime inspection · no telemetry · debug builds recommended
+    </footer>
+    <script type="module" src="js/panel.js"></script>
+  </body>
+</html>

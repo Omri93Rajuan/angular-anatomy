@@ -1,0 +1,6 @@
+node_modules/
+dist/
+fixtures/.generated/
+extension/js/
+docs/*.png
+*.zip

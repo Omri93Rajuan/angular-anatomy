@@ -1,0 +1,35 @@
+PASS modern component discovery
+PASS paint capture includes real text and inline SVG
+PASS gradient and border radius captured
+PASS visual capture can be disabled
+PASS private and editable content excluded
+PASS origin-clean canvas captured
+PASS SVG event handlers excluded
+PASS ownership path and geometry
+PASS injector path and providers
+PASS signal graph normalization and bad edge rejection
+PASS values omitted by default
+PASS opt-in primitive values
+PASS legacy component discovery
+PASS old component discovery
+PASS fields signal fallback
+PASS broken signal fallback
+PASS prod graceful empty state
+PASS none graceful empty state
+PASS panel bridge + component tree
+PASS unsafe paint style rejected
+PASS component filter
+PASS selection details
+PASS signal SVG rendered
+PASS untrusted signal text remains literal
+PASS export strips signal values
+PASS export excludes captured UI
+PASS injector graph rendered
+PASS 3D planes rendered
+PASS original UI painted in layers
+PASS no application controls mounted
+PASS front view flattens depth
+PASS labels can be hidden
+PASS focus branch filters planes
+PASS no uncaught panel exceptions
+34 browser checks passed.

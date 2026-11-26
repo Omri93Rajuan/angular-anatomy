@@ -1,0 +1,22 @@
+{
+  "name": "angular-anatomy",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only Angular runtime anatomy in Chrome DevTools",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/package.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "test:browser": "python3 tests/browser.py",
+    "test:angular": "python3 tests/real-angular.py"
+  },
+  "devDependencies": {
+    "prettier": "3.5.3",
+    "typescript": "5.8.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
