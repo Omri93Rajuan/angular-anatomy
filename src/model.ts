@@ -6,6 +6,8 @@ export interface Rect {
 }
 export interface ComponentNode {
   id: string;
+  /** `dom` is a clearly-labelled production fallback, never an inferred Angular component. */
+  kind: "component" | "dom";
   name: string;
   tag: string;
   version: string;

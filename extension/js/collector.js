@@ -82,12 +82,26 @@ export function collect(request) {
             : null, null);
     const instances = new Map();
     const records = [];
-    const maxElements = 20000, maxNodes = 1800, maxMs = 450;
+    // Optimized Angular builds commonly omit the public debug helpers altogether.
+    // In that case we offer a bounded DOM-only view of each Angular root. It is
+    // deliberately separate from component discovery: a DOM node is never
+    // presented as a guessed Angular component.
+    const domFallback = !capabilities.components && roots.length > 0;
+    const maxElements = 20000, maxNodes = domFallback ? 700 : 1800, maxMs = 450;
     const start = performance.now();
     let scanned = 0, truncated = false;
     // Explicit iterative traversal covers open shadow roots, never closed roots or cross-frame DOM.
     const stack = [];
-    if (document.documentElement)
+    if (domFallback) {
+        for (let i = roots.length - 1; i >= 0; i--)
+            stack.push({
+                el: roots[i],
+                id: `dom:${i}`,
+                parent: null,
+                version: str(roots[i].getAttribute("ng-version")) || "unknown",
+            });
+    }
+    else if (document.documentElement)
         stack.push({
             el: document.documentElement,
             id: "0",
@@ -107,13 +121,40 @@ export function collect(request) {
         const v = str(el.getAttribute("ng-version")) || item.version;
         let parent = item.parent;
         const inst = capabilities.components ? component(el) : null;
-        if (inst && !instances.has(inst)) {
+        if (domFallback) {
+            const r = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            const visible = r.width > 1 &&
+                r.height > 1 &&
+                style.display !== "none" &&
+                style.visibility !== "hidden";
+            if (visible) {
+                const node = {
+                    id,
+                    kind: "dom",
+                    name: `DOM <${el.localName}>`,
+                    tag: el.localName,
+                    version: v,
+                    parent,
+                    visualParent: parent,
+                    depth: 0,
+                    rect: { x: r.x, y: r.y, w: r.width, h: r.height },
+                    directives: [],
+                    strategy: "Unavailable",
+                    standalone: null,
+                };
+                records.push({ el, instance: null, node });
+                parent = id;
+            }
+        }
+        else if (inst && !instances.has(inst)) {
             const r = el.getBoundingClientRect();
             const md = fn("getDirectiveMetadata")
                 ? attempt(() => ng.getDirectiveMetadata(inst), null)
                 : null;
             const node = {
                 id,
+                kind: "component",
                 name: name(inst),
                 tag: el.localName,
                 version: v,
@@ -182,15 +223,17 @@ export function collect(request) {
     }
     if (truncated)
         warnings.push("Scan budget reached; results are partial.");
-    if (!capabilities.owner)
+    if (domFallback)
+        warnings.push("Angular debug APIs are unavailable. Showing a bounded DOM fallback, not verified Angular components.");
+    else if (!capabilities.owner)
         warnings.push("Component relationships use DOM ancestry; projected views may differ.");
     if (request.kind === "snapshot") {
-        const status = records.length
+        const status = records.length && !domFallback
             ? "ok"
             : roots.length || capabilities.components
                 ? "limited"
                 : "not-angular";
-        if (status === "limited")
+        if (status === "limited" && !domFallback)
             warnings.push("No inspectable components. Use a development build with debug APIs enabled.");
         const reply = {
             schema: 1,
@@ -814,6 +857,10 @@ export function collect(request) {
     };
     if (!selected) {
         result.warnings.push("Refresh the component tree; the selected DOM path changed.");
+        return result;
+    }
+    if (selected.node.kind === "dom") {
+        result.warnings.push("This is a DOM fallback node. Angular component, injector and signal metadata are unavailable in this production build.");
         return result;
     }
     const inst = selected.instance, el = selected.el;

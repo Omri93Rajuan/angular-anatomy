@@ -192,11 +192,28 @@ with sync_playwright() as p:
         s = open_app(m)
         if m in ["legacy", "old"]:
             check(m + " component discovery", len(s["nodes"]) == 8)
-        elif m in ["prod", "none"]:
+        elif m == "prod":
             check(
-                m + " graceful empty state",
-                s["status"] == ("limited" if m == "prod" else "not-angular")
-                and not s["nodes"],
+                "production DOM fallback is clearly labelled",
+                s["status"] == "limited"
+                and len(s["nodes"]) > 0
+                and all(n["kind"] == "dom" for n in s["nodes"]),
+            )
+            dom_detail = runtime(
+                app, {"kind": "detail", "id": s["nodes"][0]["id"], "values": False}
+            )
+            check(
+                "DOM fallback withholds Angular metadata",
+                not dom_detail["injectors"]
+                and dom_detail["signals"]["mode"] == "unavailable"
+                and any(
+                    "DOM fallback" in warning for warning in dom_detail["warnings"]
+                ),
+            )
+        elif m == "none":
+            check(
+                "none graceful empty state",
+                s["status"] == "not-angular" and not s["nodes"],
             )
         else:
             card = next(n for n in s["nodes"] if n["tag"] == "app-card")

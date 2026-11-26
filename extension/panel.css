@@ -216,6 +216,9 @@ h3 {
   color: var(--accent);
   font-style: normal;
 }
+.tree-item.dom-node {
+  color: #b8c7e8;
+}
 .workspace {
   position: relative;
   z-index: 1;

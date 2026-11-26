@@ -63,7 +63,11 @@ with sync_playwright() as p:
     page.wait_for_function("window.fixtureReady || window.fixtureError")
     assert not page.evaluate("window.fixtureError")
     prod = run({"kind": "snapshot"})
-    assert prod["status"] == "limited", prod
+    assert (
+        prod["status"] == "limited"
+        and prod["nodes"]
+        and all(node["kind"] == "dom" for node in prod["nodes"])
+    ), prod
     browser.close()
     print(f"Angular {major} development + production fixture passed.")
 server.shutdown()

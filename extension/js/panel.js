@@ -42,6 +42,7 @@ function setAngularAvailability(available) {
         spread.disabled = autoDepth.checked;
 }
 function renderRuntimeState(next) {
+    const hasDomFallback = next.nodes.some((node) => node.kind === "dom");
     const debug = next.capabilities.legacy
         ? "Legacy debug API"
         : next.capabilities.components
@@ -64,7 +65,9 @@ function renderRuntimeState(next) {
     runtimeBadge.title =
         next.status === "ok"
             ? "The component tree and available Angular debug APIs can be inspected."
-            : "Angular was detected, but this build does not expose every inspection API. Use a development build for fuller results.";
+            : hasDomFallback
+                ? "Angular was detected without debug APIs. The panel shows a DOM-only fallback, not inferred Angular components."
+                : "Angular was detected, but this build does not expose every inspection API. Use a development build for fuller results.";
 }
 function componentPath(node, nodes) {
     const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -133,6 +136,12 @@ function renderDetail() {
     }
     title(n.name);
     addKV("Host", `<${n.tag}>`);
+    if (n.kind === "dom") {
+        addKV("Inspection", "DOM fallback — not an inferred Angular component");
+        addKV("Host size", `${Math.round(n.rect.w)} × ${Math.round(n.rect.h)}`);
+        textNote("Angular runtime metadata is unavailable for this node in the current build.");
+        return;
+    }
     addKV("Angular", n.version);
     addKV("Strategy", n.strategy);
     addKV("Standalone", n.standalone === null ? "Unavailable" : String(n.standalone));
@@ -256,10 +265,13 @@ function renderTree() {
         const item = element("div");
         item.setAttribute("role", "listitem");
         item.style.cssText = `position:absolute;top:${index * treeRowHeight}px;left:0;right:0;height:${treeRowHeight}px`;
-        const b = element("button", undefined, `tree-item${changed.has(n.id) ? " changed" : ""}`);
+        const b = element("button", undefined, `tree-item${n.kind === "dom" ? " dom-node" : ""}${changed.has(n.id) ? " changed" : ""}`);
         b.style.paddingLeft = `${6 + Math.min(n.depth, 12) * 11}px`;
         b.setAttribute("aria-current", String(n.id === selected));
-        b.title = `${n.name} <${n.tag}>`;
+        b.title =
+            n.kind === "dom"
+                ? `DOM fallback node <${n.tag}>; not a verified Angular component`
+                : `${n.name} <${n.tag}>`;
         if (hasChildren) {
             const toggle = element("span", collapsed.has(n.id) ? "›" : "⌄", "tree-toggle");
             const change = () => {
@@ -414,12 +426,14 @@ async function refresh(visualBudget = "standard") {
         detail = null;
         detailRequest++;
         $("version").textContent =
-            `Angular ${next.version} · ${next.capabilities.legacy ? "legacy" : next.capabilities.components ? "debug API" : "limited"}`;
+            `Angular ${next.version} · ${next.nodes.some((node) => node.kind === "dom") ? "DOM fallback" : next.capabilities.legacy ? "legacy" : next.capabilities.components ? "debug API" : "limited"}`;
         message([
             next.status === "not-angular"
                 ? "Angular was not detected."
                 : next.status === "limited"
-                    ? "Angular runtime inspection is limited."
+                    ? next.nodes.some((node) => node.kind === "dom")
+                        ? `${next.nodes.length} DOM nodes · Angular component metadata unavailable.`
+                        : "Angular runtime inspection is limited."
                     : `${next.nodes.length} components · ${next.scanned} elements scanned`,
             ...next.warnings,
         ].join(" | "));
