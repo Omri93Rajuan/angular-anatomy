@@ -578,7 +578,8 @@ function renderView() {
       (id) => select(id, true),
       setHovered,
     );
-    legend.textContent = `${count} visible layers · ${s.visual?.items.length || 0} visual fragments · ${changed.size ? `${changed.size} changed · ` : ""}${s.visual ? "reconstructed UI" : "wireframe"} · drag to rotate · Shift+drag to pan · scroll to zoom${s.visual?.notes.length ? " · " + s.visual.notes.join(" ") : ""}`;
+    const skipped = s.visual?.omitted || 0;
+    legend.textContent = `${count} layers · ${changed.size} changed since last capture · ${skipped} elements skipped${skipped ? " (unsupported, private or cross-origin)" : ""}`;
     return;
   }
   scene.clear();
