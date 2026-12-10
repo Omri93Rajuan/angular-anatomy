@@ -5,6 +5,12 @@ import type {
   PaintItem,
   SvgShape,
 } from "./model.js";
+import {
+  graphLayout,
+  type GraphEdge,
+  type GraphNode,
+} from "./rendering/graph.js";
+export { graphLayout } from "./rendering/graph.js";
 const palette = [
   "#ff568c",
   "#7b9dff",
@@ -606,11 +612,10 @@ function paintElement(
     if (paintKeys.has(k) && safePaintValue(v)) target.style.setProperty(k, v);
   return wrap;
 }
-type GraphNode = { id: string; name: string; kind: string; sub?: string };
-type Edge = { producer: string; consumer: string };
-export function graphLayout(
+/*
+function removedGraphLayout(
   nodes: GraphNode[],
-  edges: Edge[],
+  edges: GraphEdge[],
 ): Map<string, { x: number; y: number }> {
   const ids = new Set(nodes.map((n) => n.id)),
     incoming = new Map(nodes.map((n) => [n.id, 0])),
@@ -647,7 +652,7 @@ export function graphLayout(
     positions.set(n.id, { x: 24 + r * 212, y: 24 + y * 76 });
   }
   return positions;
-}
+}*/
 const ns = "http://www.w3.org/2000/svg";
 function svg<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -660,7 +665,7 @@ function svg<K extends keyof SVGElementTagNameMap>(
 export function renderGraph(
   host: HTMLElement,
   nodes: GraphNode[],
-  edges: Edge[],
+  edges: GraphEdge[],
   onSelect?: (id: string) => void,
 ) {
   host.replaceChildren();
@@ -745,7 +750,7 @@ export function injectorGraph(d: Detail) {
     kind: i.kind,
     sub: i.providers ? `${i.providers.length} providers` : i.kind,
   }));
-  const edges: Edge[] = d.injectors
+  const edges: GraphEdge[] = d.injectors
     .slice(1)
     .map((i, k) => ({ producer: d.injectors[k]!.id, consumer: i.id }));
   return { nodes, edges };

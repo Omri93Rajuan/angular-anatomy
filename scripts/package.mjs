@@ -11,9 +11,11 @@ const required = [
   "panel.html",
   "panel.css",
   "js/panel.js",
-  "js/collector.js",
   "js/bridge.js",
+  "js/protocol.js",
+  "runtime.js",
   "js/visual.js",
+  "js/rendering/graph.js",
 ];
 for (const file of required)
   if (!readFileSync(resolve(extension, file)))
@@ -45,7 +47,18 @@ function u32(value) {
   return b;
 }
 // Store-only ZIP: no platform dependency and byte-for-byte reproducible release archives.
+const included = new Set(
+  required.concat([
+    "manifest.json",
+    "devtools.html",
+    "devtools.js",
+    "panel.html",
+  ]),
+);
 const entries = files(extension)
+  .filter((path) =>
+    included.has(relative(extension, path).replaceAll("\\", "/")),
+  )
   .sort()
   .map((path) => ({
     name: relative(extension, path).replaceAll("\\", "/"),

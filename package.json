@@ -5,16 +5,22 @@
   "type": "module",
   "description": "Read-only Angular runtime anatomy in Chrome DevTools",
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/package.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/build-runtime.mjs && node scripts/package.mjs",
+    "lint": "eslint src --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "npm run build && node --test tests/*.test.mjs",
+    "test": "npm run lint && npm run build && node --test tests/*.test.mjs",
     "test:browser": "python3 tests/browser.py",
     "test:angular": "python3 tests/real-angular.py"
   },
   "devDependencies": {
+    "@eslint/js": "^9.25.1",
+    "@types/chrome": "^0.0.307",
+    "esbuild": "^0.25.2",
+    "eslint": "^9.25.1",
     "prettier": "3.5.3",
-    "typescript": "5.8.3"
+    "typescript": "5.8.3",
+    "typescript-eslint": "^8.30.1"
   },
   "engines": {
     "node": ">=20"

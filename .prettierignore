@@ -2,5 +2,6 @@ node_modules/
 dist/
 fixtures/.generated/
 extension/js/
+extension/runtime.js
 docs/*.png
 *.zip

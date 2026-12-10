@@ -11,11 +11,7 @@ server = http.server.ThreadingHTTPServer(
 )
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/fixtures/.generated/index.html"
-collector = (
-    (root / "extension/js/collector.js")
-    .read_text()
-    .replace("export function collect", "function collect")
-)
+collector = (root / "extension/runtime.js").read_text()
 with sync_playwright() as p:
     executable = os.environ.get("CHROMIUM_PATH")
     browser = p.chromium.launch(executable_path=executable, args=["--no-sandbox"])
@@ -29,7 +25,10 @@ with sync_playwright() as p:
 
     def run(request):
         return page.evaluate(
-            "(request)=>{" + collector + ";return collect(request)}", request
+            "(request)=>{"
+            + collector
+            + ";return __AngularAnatomyRuntime.run({schema: 1, ...request}) }",
+            request,
         )
 
     s = run({"kind": "snapshot"})

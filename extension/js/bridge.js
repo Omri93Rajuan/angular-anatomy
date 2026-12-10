@@ -1,22 +1,49 @@
-import { collect } from "./collector.js";
+import { validateReply, validateRequest } from "./protocol.js";
+let documentGeneration = 0;
+let runtimeSource = null;
+function loadRuntime() {
+    if (!runtimeSource) {
+        const url = globalThis.chrome.runtime.getURL("runtime.js");
+        runtimeSource = fetch(url).then(async (response) => {
+            if (!response.ok)
+                throw new Error("Could not load the packaged runtime.");
+            const source = await response.text();
+            if (!source ||
+                source.length > 2_000_000 ||
+                /\bimport\s*(?:\(|['"])/.test(source))
+                throw new Error("Invalid packaged runtime.");
+            return source;
+        });
+    }
+    return runtimeSource;
+}
 export function inspect(request) {
-    return new Promise((resolve, reject) => {
+    if (!validateRequest(request))
+        return Promise.reject(new Error("Invalid inspection request."));
+    const generation = documentGeneration;
+    // Keep the wire protocol independently versioned from extension releases.
+    const wireRequest = { schema: 1, ...request };
+    return loadRuntime().then((source) => new Promise((resolve, reject) => {
         let settled = false;
         const timer = setTimeout(() => {
             settled = true;
             reject(new Error("The inspected page did not respond."));
         }, 8000);
         try {
-            chrome.devtools.inspectedWindow.eval(`(${collect.toString()})(${JSON.stringify(request)})`, (result, error) => {
+            chrome.devtools.inspectedWindow.eval(`(()=>{${source};try{return __AngularAnatomyRuntime.run(${JSON.stringify(wireRequest)});}finally{delete globalThis.__AngularAnatomyRuntime;}})()`, (result, error) => {
                 if (settled)
                     return;
                 settled = true;
                 clearTimeout(timer);
+                if (generation !== documentGeneration) {
+                    reject(new Error("The inspected page navigated; retry the request."));
+                    return;
+                }
                 if (error?.isException || error?.isError) {
                     reject(new Error("Cannot inspect this page. Reload or open an Angular development application."));
                     return;
                 }
-                if (!result || typeof result !== "object") {
+                if (!validateReply(result)) {
                     reject(new Error("Invalid runtime response."));
                     return;
                 }
@@ -28,16 +55,17 @@ export function inspect(request) {
             settled = true;
             reject(e);
         }
-    });
+    }));
 }
-/** Subscribe only when the real DevTools navigation event is exposed. */
+/** Full-document navigation only. SPA routes do not emit this DevTools event. */
 export function subscribeNavigation(listener) {
-    const event = globalThis.chrome?.devtools?.inspectedWindow?.onNavigated;
+    const event = globalThis.chrome?.devtools?.network?.onNavigated;
     if (!event ||
         typeof event.addListener !== "function" ||
         typeof event.removeListener !== "function")
         return () => { };
     const guarded = (url) => {
+        documentGeneration++;
         try {
             listener(typeof url === "string" ? url : "");
         }

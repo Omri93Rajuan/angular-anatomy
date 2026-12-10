@@ -16,6 +16,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci --ignore-scripts
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm audit --omit=dev
       - run: npm test
       - run: pip install -r requirements-dev.txt
       - run: black --check tests
@@ -42,6 +45,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci --ignore-scripts
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm audit --omit=dev
       - run: npm run build
       - run: node scripts/build-fixture.mjs ${{ matrix.angular }}
       - run: pip install -r requirements-dev.txt

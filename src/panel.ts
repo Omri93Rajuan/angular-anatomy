@@ -52,9 +52,9 @@ let snapshot: Snapshot | null = null,
   mode: InspectionMode = "angular",
   generation = 0,
   refreshing = false,
+  queuedRefresh: "standard" | "expanded" | null = null,
   detailRequest = 0,
   signalSelection: string | null = null,
-  stale = false,
   picking = false,
   pickTimer: number | undefined,
   watchRevision = 0,
@@ -663,7 +663,15 @@ function select(id: string, scrollTree = false) {
   void loadDetail();
 }
 async function refresh(visualBudget: "standard" | "expanded" = "standard") {
-  if (refreshing) return;
+  if (refreshing) {
+    // Coalesce bursts into one follow-up, retaining the only request that can
+    // increase collected data. Chrome's inspectedWindow API cannot abort eval.
+    queuedRefresh =
+      queuedRefresh === "expanded" || visualBudget === "expanded"
+        ? "expanded"
+        : "standard";
+    return;
+  }
   refreshing = true;
   const g = ++generation;
   try {
@@ -686,7 +694,6 @@ async function refresh(visualBudget: "standard" | "expanded" = "standard") {
       selected = restored;
       signalSelection = null;
     }
-    stale = false;
     status.dataset.stale = "false";
     detail = null;
     detailRequest++;
@@ -719,6 +726,9 @@ async function refresh(visualBudget: "standard" | "expanded" = "standard") {
     message(e instanceof Error ? e.message : "Inspection failed.");
   } finally {
     refreshing = false;
+    const next = queuedRefresh;
+    queuedRefresh = null;
+    if (next) void refresh(next);
   }
 }
 $("capture").addEventListener("change", () => {
@@ -1008,7 +1018,7 @@ live.addEventListener("change", () => {
   } else void stopWatching();
 });
 const unsubscribeNavigation = subscribeNavigation(() => {
-  stale = true;
+  generation++;
   status.dataset.stale = "true";
   detail = null;
   detailRequest++;
@@ -1018,6 +1028,14 @@ const unsubscribeNavigation = subscribeNavigation(() => {
       void startWatching();
       void refresh();
     }, 350);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (watchTimer !== undefined) clearTimeout(watchTimer);
+    watchTimer = undefined;
+  } else if (live.checked) {
+    void startWatching();
+  }
 });
 setAngularAvailability(false);
 addEventListener(

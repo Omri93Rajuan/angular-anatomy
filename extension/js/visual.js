@@ -1,3 +1,5 @@
+import { graphLayout, } from "./rendering/graph.js";
+export { graphLayout } from "./rendering/graph.js";
 const palette = [
     "#ff568c",
     "#7b9dff",
@@ -522,38 +524,47 @@ function paintElement(p, x0, y0, frameStep) {
             target.style.setProperty(k, v);
     return wrap;
 }
-export function graphLayout(nodes, edges) {
-    const ids = new Set(nodes.map((n) => n.id)), incoming = new Map(nodes.map((n) => [n.id, 0])), out = new Map(), rank = new Map(nodes.map((n) => [n.id, 0]));
-    for (const e of edges) {
-        if (!ids.has(e.producer) ||
-            !ids.has(e.consumer) ||
-            e.producer === e.consumer)
-            continue;
-        incoming.set(e.consumer, incoming.get(e.consumer) + 1);
-        const l = out.get(e.producer) || [];
-        l.push(e.consumer);
-        out.set(e.producer, l);
+/*
+function removedGraphLayout(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+): Map<string, { x: number; y: number }> {
+  const ids = new Set(nodes.map((n) => n.id)),
+    incoming = new Map(nodes.map((n) => [n.id, 0])),
+    out = new Map<string, string[]>(),
+    rank = new Map(nodes.map((n) => [n.id, 0]));
+  for (const e of edges) {
+    if (
+      !ids.has(e.producer) ||
+      !ids.has(e.consumer) ||
+      e.producer === e.consumer
+    )
+      continue;
+    incoming.set(e.consumer, incoming.get(e.consumer)! + 1);
+    const l = out.get(e.producer) || [];
+    l.push(e.consumer);
+    out.set(e.producer, l);
+  }
+  const queue = nodes.filter((n) => !incoming.get(n.id)).map((n) => n.id);
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i]!;
+    for (const c of out.get(id) || []) {
+      rank.set(c, Math.min(12, Math.max(rank.get(c)!, rank.get(id)! + 1)));
+      incoming.set(c, incoming.get(c)! - 1);
+      if (incoming.get(c) === 0) queue.push(c);
     }
-    const queue = nodes.filter((n) => !incoming.get(n.id)).map((n) => n.id);
-    for (let i = 0; i < queue.length; i++) {
-        const id = queue[i];
-        for (const c of out.get(id) || []) {
-            rank.set(c, Math.min(12, Math.max(rank.get(c), rank.get(id) + 1)));
-            incoming.set(c, incoming.get(c) - 1);
-            if (incoming.get(c) === 0)
-                queue.push(c);
-        }
-    }
-    // Cycles remain visible in the fallback column; no recursive layout.
-    const rows = new Map(), positions = new Map();
-    for (const n of nodes) {
-        const r = rank.get(n.id) || 0;
-        const y = rows.get(r) || 0;
-        rows.set(r, y + 1);
-        positions.set(n.id, { x: 24 + r * 212, y: 24 + y * 76 });
-    }
-    return positions;
-}
+  }
+  // Cycles remain visible in the fallback column; no recursive layout.
+  const rows = new Map<number, number>(),
+    positions = new Map<string, { x: number; y: number }>();
+  for (const n of nodes) {
+    const r = rank.get(n.id) || 0;
+    const y = rows.get(r) || 0;
+    rows.set(r, y + 1);
+    positions.set(n.id, { x: 24 + r * 212, y: 24 + y * 76 });
+  }
+  return positions;
+}*/
 const ns = "http://www.w3.org/2000/svg";
 function svg(tag, attrs) {
     const n = document.createElementNS(ns, tag);

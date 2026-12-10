@@ -39,7 +39,7 @@ The visual mode reads the current top-level viewport. It does not copy executabl
 | Angular 19–22               | Same                                                                                 | Available debug helpers                        | Full graph when provided; field fallback otherwise |
 | Optimized production builds | Bounded DOM-only fallback inside Angular roots; clearly marked as non-component data | Not available without debug APIs               | Not available without debug APIs                   |
 
-Versions are targets, not verified coverage. APIs beginning with `ɵ` are internal and can change. The panel probes actual functions at runtime instead of relying on version alone. Multiple Angular roots are detected where visible; multi-runtime global API collisions, cross-origin iframes, closed shadow roots, SSR-only markup and detached views are not supported. Open shadow roots are traversed; projection uses `getOwningComponent` where available. DOM path identifiers may change after rerender/reorder.
+Versions are targets, not verified coverage. APIs beginning with `ɵ` are internal and can change. The panel probes actual functions at runtime instead of relying on version alone. Multiple Angular roots are detected where visible; multi-runtime global API collisions, cross-origin iframes, closed shadow roots, SSR-only markup and detached views are not supported. Open shadow roots are traversed; projection uses `getOwningComponent` where available. Component IDs are WeakMap-backed and stable for one document session; they are intentionally reset on full navigation.
 
 ## Build & test
 
@@ -85,11 +85,11 @@ For local setup, formatting, test layers and real-Angular fixture verification, 
 ## Verification status
 
 - Strict TypeScript compilation: passed.
-- Node unit tests: 8 passed.
-- Chromium contract/UI checks: 34 passed against synthetic Angular APIs (see `docs/*-results.txt`). Screenshots show the actual compiled UI with synthetic fixture data.
-- Real Angular integration: passed locally on Angular 12, 14–22 (development and production; standalone and zoneless when supported) on 2026-11-26. The CI matrix runs the same coverage independently.
-- Actual DevTools extension installation and store submission: not run (managed Chromium blocks extensions; no Chrome Web Store developer submission was made).
-- Performance profiling on large production-sized applications, cross-component DI identity comparison, actual change-detection event profiling, pixel-faithful rendering of advanced CSS and external assets and accessibility audit: future work.
+- Node contract tests: 9 passed on 2026-12-09.
+- Browser contract/UI suite: 61 checks passed on 2026-12-09; the unpacked MV3 extension installation check also passed (62 checks).
+- Real Angular integration: Angular 12 and 14–22 passed locally on 2026-12-09 in development and production; standalone and zoneless variants ran where the framework version supports them.
+- Chrome Web Store submission: not run.
+- Performance profiling on large production-sized applications, cross-component DI identity comparison, actual change-detection event profiling, pixel-faithful rendering of advanced CSS and accessibility audit remain release gates.
 
 ## Privacy and license
 

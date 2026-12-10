@@ -15,7 +15,7 @@ def check(name, condition):
 
 
 def runtime(page, req):
-    return page.evaluate("req=>window.testCollect(req)", req)
+    return page.evaluate("req=>window.testCollect({schema: 1, ...req})", req)
 
 
 # Offline browser mode uses the exact compiled script bodies on about:blank.
@@ -23,7 +23,7 @@ def runtime(page, req):
 def compiled(name):
     src = (ROOT / "extension" / "js" / f"{name}.js").read_text()
     return re.sub(
-        r"^import .*?;\s*|^export (?=(?:function|class|const|async)\b)|^export \{\};",
+        r"^import .*?;\s*|^export \{.*$|^export (?=(?:function|class|const|async)\b)",
         "",
         src,
         flags=re.M,
@@ -64,10 +64,24 @@ with sync_playwright() as p:
         )
         assert count == 1, "Could not set synthetic Angular mode"
         app.evaluate("()=>{" + code + "}")
-        app.evaluate("()=>{" + compiled("collector") + ";window.testCollect=collect;}")
+        app.evaluate(
+            "source=>{eval(source + ';window.testCollect=__AngularAnatomyRuntime.run')}",
+            (ROOT / "extension/runtime.js").read_text(),
+        )
         return runtime(app, {"kind": "snapshot"})
 
     s = open_app("modern")
+    app.evaluate(
+        "()=>{window.__discoveryCalls=0;const original=ng.getComponent;ng.getComponent=(...args)=>{window.__discoveryCalls++;return original(...args)}}"
+    )
+    runtime(app, {"kind": "watch-start"})
+    runtime(app, {"kind": "watch-result"})
+    runtime(app, {"kind": "watch-stop"})
+    runtime(app, {"kind": "pick-result"})
+    check(
+        "lightweight requests skip component discovery",
+        app.evaluate("window.__discoveryCalls") == 0,
+    )
     check("modern component discovery", s["status"] == "ok" and len(s["nodes"]) == 8)
     check(
         "paint capture includes real text and inline SVG",
@@ -225,10 +239,19 @@ with sync_playwright() as p:
                 and not d["signals"]["edges"],
             )
     s = open_app("modern")
+    bundled = app.evaluate(
+        "source=>{eval(source + ';globalThis.__aaResult=__AngularAnatomyRuntime.run({schema:1,kind:\"snapshot\",visual:false});');try{return globalThis.__aaResult}finally{delete globalThis.__aaResult}}",
+        (ROOT / "extension" / "runtime.js").read_text(),
+    )
+    check(
+        "bundled runtime executes in Chromium",
+        bundled["status"] == "ok" and len(bundled["nodes"]) == len(s["nodes"]),
+    )
     app.screenshot(path=str(ROOT / "docs" / "original-ui.png"))
     # Exercise the compiled panel and bridge with a deterministic browser-side transport stub.
     payload = {
         "snapshot": s,
+        "runtime": (ROOT / "extension" / "runtime.js").read_text(),
         "details": {
             n["id"]: {
                 str(v).lower(): runtime(
@@ -267,12 +290,22 @@ with sync_playwright() as p:
     ] = "url(https://example.invalid/secret)"
     payload["snapshot"]["visual"]["items"][0]["style"]["position"] = "fixed"
     panel.evaluate(
-        'data=>{window.__panelPayload=data;window.chrome={devtools:{inspectedWindow:{eval:(expression,cb)=>{const match=expression.match(/\\)\\((\\{[^}]*\\})\\)$/);if(!match){cb(null,{isException:true});return;}const r=JSON.parse(match[1]);const reply=r.kind==="snapshot"?structuredClone(data.snapshot):r.kind==="detail"?structuredClone(data.details[r.id][String(r.values)]):r.kind==="watch-start"||r.kind==="watch-result"?{watching:true,revision:0}:r.kind==="watch-stop"?{watching:false,revision:0}:r.kind==="highlight"?{highlighted:true}:{revealed:true};queueMicrotask(()=>cb(reply));}}}}}',
+        'data=>{window.__panelPayload=data;window.fetch=async()=>new Response(data.runtime);window.chrome={runtime:{getURL:x=>x},devtools:{inspectedWindow:{eval:(expression,cb)=>{const match=expression.match(/run\\((\\{[^}]*\\})\\)/);if(!match){cb(null,{isException:true});return;}const r=JSON.parse(match[1]);const reply=r.kind==="snapshot"?structuredClone(data.snapshot):r.kind==="detail"?structuredClone(data.details[r.id][String(r.values)]):r.kind==="watch-start"||r.kind==="watch-result"?{watching:true,revision:0}:r.kind==="watch-stop"?{watching:false,revision:0}:r.kind==="highlight"?{highlighted:true}:{revealed:true};queueMicrotask(()=>cb(reply));}}}}}',
         payload,
     )
     panel.evaluate(
         "()=>{"
-        + "\n".join(compiled(n) for n in ["collector", "bridge", "visual", "panel"])
+        + "\n".join(
+            compiled(n)
+            for n in [
+                "collector",
+                "protocol",
+                "bridge",
+                "rendering/graph",
+                "visual",
+                "panel",
+            ]
+        )
         + "}"
     )
     panel.wait_for_function(
