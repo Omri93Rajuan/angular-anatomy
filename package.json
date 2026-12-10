@@ -14,7 +14,7 @@
     "test:angular": "python3 tests/real-angular.py"
   },
   "devDependencies": {
-    "@eslint/js": "^9.25.1",
+    "@eslint/js": "^10.0.1",
     "@types/chrome": "^0.0.307",
     "esbuild": "^0.25.2",
     "eslint": "^9.25.1",
